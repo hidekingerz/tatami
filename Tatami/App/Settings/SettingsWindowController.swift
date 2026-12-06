@@ -58,6 +58,7 @@ final class SettingsWindowController {
         window.makeKeyAndOrderFront(nil)
         // アプリが前面に出してもらえない場合でも、ウィンドウは前に出す。
         window.orderFrontRegardless()
+        tabs.clearInitialFocus()
     }
 
     @ViewBuilder
@@ -96,6 +97,20 @@ final class SettingsTabViewController: NSTabViewController {
         let delta = next.view.fittingSize.height - view.frame.height
         guard abs(delta) > 0.5 else { return }
         window.setFrame(Self.frame(resizing: window.frame, contentHeightDelta: delta), display: true)
+    }
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        clearInitialFocus()
+    }
+
+    /// AppKit はタブを選んだときや窓が key になったときに、最初のテキスト欄を入力待ちにする。
+    /// セットタブではそれがセット名の欄で、開いただけで打った文字が名前を置き換えてしまうので、フォーカスを外す。
+    /// SwiftUI のレイアウトのあとに AppKit が選び直すので、1 拍遅らせる。
+    func clearInitialFocus() {
+        DispatchQueue.main.async { [weak self] in
+            self?.view.window?.makeFirstResponder(nil)
+        }
     }
 
     /// 上端の位置を変えずに、中身の高さの差だけウィンドウの高さを変えた枠。
