@@ -8,6 +8,7 @@ struct PermissionsPane: View {
     let model: AppModel
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.appearsActive) private var appearsActive
     @State private var isTrusted = false
     /// Mission Control の自動並べ替え（mru-spaces）がオンか。
     @State private var rearrangesSpaces = false
@@ -17,8 +18,6 @@ struct PermissionsPane: View {
     @State private var enabledDesktopShortcuts: Set<Int> = []
     @State private var isConfirmingDisable = false
     @State private var disableFailed = false
-
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private static let desktopSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")
     private static let keyboardShortcutsURL = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")
@@ -43,8 +42,9 @@ struct PermissionsPane: View {
             }
             Section("Mission Control") {
                 HStack(alignment: .top) {
-                    statusIcon(!rearrangesSpaces)
+                    requirementIcon(!rearrangesSpaces)
                     Text("「最新の使用状況に基づいて操作スペースを自動的に並べ替える」がオフ")
+                        .foregroundStyle(usesDesktops ? .primary : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if rearrangesSpaces {
@@ -52,8 +52,9 @@ struct PermissionsPane: View {
                     }
                 }
                 HStack(alignment: .top) {
-                    statusIcon(switchesToAppSpace)
+                    requirementIcon(switchesToAppSpace)
                     Text("「アプリケーションの切り替えで、アプリケーションのウインドウが開いているスペースに切り替える」がオン")
+                        .foregroundStyle(usesDesktops ? .primary : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if !switchesToAppSpace {
@@ -73,12 +74,20 @@ struct PermissionsPane: View {
             Button("キャンセル", role: .cancel) {}
         }
         .alert("自動並べ替えをオフにできませんでした", isPresented: $disableFailed) {
-            Button("OK") {}
+            Button("システム設定を開く") { open(Self.desktopSettingsURL) }
+            Button("閉じる", role: .cancel) {}
         } message: {
             Text("システム設定 → デスクトップと Dock で手動でオフにしてください")
         }
-        .onAppear { refresh() }
-        .onReceive(timer) { _ in refresh() }
+        // 窓が前面にある間だけ 1 秒おきに読み直す（fuda と同じ間隔）。窓は閉じても解放されないので、
+        // .task だけでは止まらない。閉じたりほかのアプリへ移ったりしたら止め、戻ってきたらすぐ読み直す。
+        .task(id: appearsActive) {
+            guard appearsActive else { return }
+            while !Task.isCancelled {
+                refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     @ViewBuilder
@@ -105,6 +114,23 @@ struct PermissionsPane: View {
                 Spacer()
                 Button("システム設定を開く") { open(Self.keyboardShortcutsURL) }
             }
+        }
+    }
+
+    /// デスクトップを使うセットがあるか。なければ Mission Control の前提は判定しない。
+    private var usesDesktops: Bool { !usedDesktops.isEmpty }
+
+    /// Mission Control の前提のアイコン。デスクトップを使わないなら、満たしていなくても灰色の「−」にする。
+    @ViewBuilder
+    private func requirementIcon(_ isMet: Bool) -> some View {
+        switch RequirementStatus.evaluate(isMet: isMet, isNeeded: usesDesktops) {
+        case .notNeeded:
+            Image(systemName: "minus.circle")
+                .foregroundStyle(.secondary)
+        case .met:
+            statusIcon(true)
+        case .unmet:
+            statusIcon(false)
         }
     }
 

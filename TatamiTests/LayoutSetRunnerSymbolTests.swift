@@ -6,13 +6,13 @@ struct LayoutSetRunnerSymbolTests {
     let a = LayoutRow(bundleIdentifier: "a", appName: "A", action: .leftHalf)
     let b = LayoutRow(bundleIdentifier: "b", appName: "B", action: .rightHalf)
 
-    func result(placed: [LayoutRow], skipped: [LayoutRow] = []) -> LayoutRunResult {
+    func result(placed: [LayoutRow], skipped: [LayoutRow] = [], skippedDesktopMoves: Bool = false) -> LayoutRunResult {
         LayoutRunResult(
             set: LayoutSet(name: "s", rows: [a, b]),
             placed: placed,
             skipped: skipped.map { SkippedRow(row: $0, reason: .appNotRunning) },
             failed: [],
-            skippedDesktopMoves: false
+            skippedDesktopMoves: skippedDesktopMoves
         )
     }
 
@@ -31,5 +31,9 @@ struct LayoutSetRunnerSymbolTests {
     @Test func 配置する行がなければバツ() {
         let empty = LayoutRunResult(set: LayoutSet(name: "s"), placed: [], skipped: [], failed: [], skippedDesktopMoves: false)
         #expect(empty.symbolName == "xmark.circle")
+    }
+
+    @Test func デスクトップの移動を飛ばしたら全件配置でも注意() {
+        #expect(result(placed: [a, b], skippedDesktopMoves: true).symbolName == "exclamationmark.triangle")
     }
 }

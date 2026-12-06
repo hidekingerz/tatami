@@ -16,3 +16,16 @@ enum DesktopShortcutStatus: Equatable {
         return missing.isEmpty ? .allEnabled : .missing(missing)
     }
 }
+
+/// デスクトップの移動に要る Mission Control の前提 1 つの状態。
+enum RequirementStatus: Equatable {
+    /// デスクトップを使うセットがないので、満たしていなくても困らない。
+    case notNeeded
+    case met
+    case unmet
+
+    static func evaluate(isMet: Bool, isNeeded: Bool) -> RequirementStatus {
+        guard isNeeded else { return .notNeeded }
+        return isMet ? .met : .unmet
+    }
+}

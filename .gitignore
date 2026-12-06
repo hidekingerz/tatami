@@ -67,3 +67,6 @@ fastlane/test_output
 
 # ローカルビルド出力（README の -derivedDataPath build/DerivedData）
 build/
+
+# macOS
+.DS_Store
