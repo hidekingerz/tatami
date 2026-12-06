@@ -1,7 +1,7 @@
 // Tatami/App/TatamiApp.swift
 import SwiftUI
 
-/// アプリのエントリポイント。メニューバー項目と設定ウィンドウの 2 シーンを持つ。
+/// アプリのエントリポイント。シーンはメニューバー項目だけで、設定ウィンドウは AppKit の窓（`SettingsWindowController`）で出す。
 @main
 struct TatamiApp: App {
     @State private var model: AppModel
@@ -16,10 +16,5 @@ struct TatamiApp: App {
         MenuBarExtra("tatami", systemImage: "rectangle.split.2x1") {
             MenuBarView(model: model)
         }
-        Settings {
-            SettingsView(model: model)
-        }
-        // 内容の最小サイズより大きくはドラッグで広げられるようにする（既定では設定ウィンドウは固定サイズ）。
-        .windowResizability(.contentMinSize)
     }
 }

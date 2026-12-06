@@ -27,16 +27,15 @@ final class AppModel {
     @ObservationIgnored private var picker: PickerPanel?
     @ObservationIgnored let favorites = FavoriteRegions()
     @ObservationIgnored private let inputSource: any InputSourceSwitching = CarbonInputSourceSwitcher()
-    /// `MenuBarView` が表示されたときに預ける設定画面を開くアクション。
-    /// ピッカーは `App` のシーン外にあり `@Environment(\.openSettings)` を直接使えないため。
-    @ObservationIgnored var openSettingsAction: OpenSettingsAction?
+    /// 設定画面のタブへの指示（ピッカーの ⌘E で開くカテゴリやセット）。
+    @ObservationIgnored let navigation = SettingsNavigation()
+    /// 設定ウィンドウ。初めて開くときに作る。
+    @ObservationIgnored private var settingsWindow: SettingsWindowController?
 
     /// メニュー表示用の権限状態。通知やポーリングのたびに `refreshTrust()` で読み直す。
     /// スナップ時の判定は SnapEngine が毎回 OS に問い合わせるので、この値には依存しない。
     private(set) var isTrusted: Bool
 
-    /// 設定画面で選ばれているタブ。ピッカーの ⌘E が「セット」タブと開くセットを指定する。
-    var settingsTab: SettingsTab = .commands(.halves)
 
     init() {
         // 全プロパティの初期化前は self を捕捉できないので、クロージャにはローカル定数だけを渡す。
@@ -170,34 +169,22 @@ final class AppModel {
         picker?.close()
     }
 
-    /// 設定画面の「セット」タブを開き、set があればそれを展開する。
+    /// 設定画面を開く。route でタブと、そのタブの中で見せるカテゴリやセットを指定する。
+    func openSettings(_ route: SettingsRoute = .pane(.general)) {
+        navigation.receive(route)
+        let controller = settingsWindow ?? SettingsWindowController(model: self)
+        settingsWindow = controller
+        controller.show(route.pane)
+    }
+
+    /// ピッカーの ⌘E（セット）。セットタブを開き、set があればそれを展開する。
     private func openSettings(for set: LayoutSet?) {
-        settingsTab = .layoutSets(selectedID: set?.id)
-        presentSettings()
+        openSettings(.layoutSet(id: set?.id))
     }
 
-    /// 設定画面のカテゴリのタブを開く。ピッカーの区画の ⌘E から使う。
+    /// ピッカーの ⌘E（区画）。ショートカットタブを開き、そのカテゴリの見出しまでスクロールする。
     private func openSettings(for category: SnapCommand.Category) {
-        settingsTab = .commands(category)
-        presentSettings()
-    }
-
-    /// 設定画面を前面に出す。
-    /// メニューを一度も開いていないと `openSettingsAction` が nil なので、そのときは
-    /// 非公開セレクタ `showSettingsWindow:` を送る。
-    private func presentSettings() {
-        NSApp.activate()
-        if let openSettingsAction {
-            openSettingsAction()
-        } else {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        }
-        // 経路 B が効かなかったときに、窓のないまま tatami がアクティブに残り、
-        // 押したキーがすべて beep し続けないように、少し待って窓がなければアクティブをやめる。
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            if NSApp.keyWindow == nil && NSApp.isActive { NSApp.deactivate() }
-        }
+        openSettings(.shortcuts(category: category))
     }
 
     /// 許可されるまで 1 秒おきに権限を読み直す。許可を検知したらメニュー表示を更新して止まる。

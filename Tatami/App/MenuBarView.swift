@@ -5,7 +5,6 @@ import SwiftUI
 /// 権限状態は AppModel の観測対象の値を読む（更新は AppModel 側のポーリングと通知が担う）。
 struct MenuBarView: View {
     let model: AppModel
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if !model.isTrusted {
@@ -17,10 +16,6 @@ struct MenuBarView: View {
         Button("ピッカー…") {
             model.openPicker()
         }
-        .onAppear {
-            // ピッカーの ⌘E から設定画面を開けるよう、シーン内でしか得られないアクションを預ける。
-            model.openSettingsAction = openSettings
-        }
         if !model.layoutSets.sets.isEmpty {
             ForEach(model.layoutSets.sets) { set in
                 Button(set.name) {
@@ -30,8 +25,7 @@ struct MenuBarView: View {
             Divider()
         }
         Button("設定…") {
-            NSApp.activate()
-            openSettings()
+            model.openSettings()
         }
         if DebugMenu.isEnabled {
             DebugMenu()

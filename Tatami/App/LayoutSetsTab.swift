@@ -139,7 +139,7 @@ struct LayoutSetsTab: View {
             refreshWarnings()
         }
         // 設定画面が開いたままピッカーの ⌘E で別のセットを指定された場合も展開する。
-        .onChange(of: model.settingsTab) {
+        .onChange(of: model.navigation.pendingSetID) {
             expandSelectedSet()
         }
     }
@@ -170,9 +170,9 @@ struct LayoutSetsTab: View {
 
     /// ピッカーから指定されたセットを展開し、指定を消費する（次に開いたときに勝手に開き直さないように）。
     private func expandSelectedSet() {
-        guard case let .layoutSets(selectedID?) = model.settingsTab else { return }
+        guard let selectedID = model.navigation.pendingSetID else { return }
         expanded.insert(selectedID)
-        model.settingsTab = .layoutSets(selectedID: nil)
+        model.navigation.pendingSetID = nil
     }
 
     /// OS 側の設定（自動並べ替え、アプリのスペースへの切替、デスクトップ切り替えのショートカット）を読み直す。
