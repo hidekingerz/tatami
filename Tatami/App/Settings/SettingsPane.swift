@@ -31,6 +31,13 @@ enum SettingsPane: CaseIterable {
     }
 }
 
+extension SettingsPane {
+    /// route の行き先のタブ番号。route がなければ nil（前回のタブのまま開く）。
+    static func tabIndex(for route: SettingsRoute?) -> Int? {
+        route.flatMap { allCases.firstIndex(of: $0.pane) }
+    }
+}
+
 /// 設定画面をどこまで開くか。ピッカーの ⌘E は区画のカテゴリやセットまで指定する。
 enum SettingsRoute: Equatable {
     case pane(SettingsPane)

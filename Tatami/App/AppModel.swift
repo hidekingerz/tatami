@@ -171,11 +171,12 @@ final class AppModel {
     }
 
     /// 設定画面を開く。route でタブと、そのタブの中で見せるカテゴリやセットを指定する。
-    func openSettings(_ route: SettingsRoute = .pane(.general)) {
-        navigation.receive(route)
+    /// route がなければ前回のタブのまま開く（メニューの「設定…」。fuda と同じ）。
+    func openSettings(_ route: SettingsRoute? = nil) {
+        if let route { navigation.receive(route) }
         let controller = settingsWindow ?? SettingsWindowController(model: self)
         settingsWindow = controller
-        controller.show(route.pane)
+        controller.show(route)
     }
 
     /// ピッカーの ⌘E（セット）。セットタブを開き、set があればそれを展開する。

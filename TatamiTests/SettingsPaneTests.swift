@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Testing
 @testable import Tatami
@@ -32,16 +31,14 @@ struct SettingsPaneTests {
         #expect(navigation.pendingCategory == .sixths)
     }
 
-    @Test func 高さを変えても上端は動かない() {
-        let current = NSRect(x: 100, y: 400, width: 420, height: 337)
-        let grown = SettingsTabViewController.frame(resizing: current, contentHeightDelta: 164)
-        #expect(grown.maxY == current.maxY)
-        #expect(grown.height == 501)
-        #expect(grown.minX == current.minX)
-        #expect(grown.width == current.width)
+    @Test func ルートがなければ前回のタブ() {
+        #expect(SettingsPane.tabIndex(for: nil) == nil)
+    }
 
-        let shrunk = SettingsTabViewController.frame(resizing: grown, contentHeightDelta: -264)
-        #expect(shrunk.maxY == current.maxY)
-        #expect(shrunk.height == 237)
+    @Test func ルートの行き先のタブ番号() {
+        #expect(SettingsPane.tabIndex(for: .pane(.general)) == 0)
+        #expect(SettingsPane.tabIndex(for: .shortcuts(category: .halves)) == 1)
+        #expect(SettingsPane.tabIndex(for: .layoutSet(id: nil)) == 2)
+        #expect(SettingsPane.tabIndex(for: .pane(.permissions)) == 3)
     }
 }

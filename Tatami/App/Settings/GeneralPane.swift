@@ -24,6 +24,6 @@ struct GeneralPane: View {
                 .pickerStyle(.segmented)
             }
         }
-        .settingsForm(width: 420)
+        .funponSettingsForm(width: 420)
     }
 }
