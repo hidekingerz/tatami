@@ -396,7 +396,7 @@
 		};
 		AA0000000000000000000043 /* XCRemoteSwiftPackageReference "funpon" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "file:///private/tmp/claude-501/s/600073406435/scratchpad/funpon-sha1";
+			repositoryURL = "https://github.com/hidekingerz/funpon.git";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 0.1.0;

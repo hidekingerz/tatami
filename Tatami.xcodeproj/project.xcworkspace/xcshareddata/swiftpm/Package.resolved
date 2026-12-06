@@ -1,13 +1,13 @@
 {
-  "originHash" : "c41a676615b66622851b50fce97ca893fab809a822f0c0564a2109be6a46215e",
+  "originHash" : "fa1c714988a1ce619680df9106d2e33949c919f0af81eb5edf8ba76e924f7628",
   "pins" : [
     {
-      "identity" : "funpon-sha1",
-      "kind" : "localSourceControl",
-      "location" : "/private/tmp/claude-501/s/600073406435/scratchpad/funpon-sha1",
+      "identity" : "funpon",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hidekingerz/funpon.git",
       "state" : {
-        "revision" : "ffad51e7a10a9860abf9fe026daf7c63bea22d4b",
-        "version" : "0.1.0"
+        "revision" : "3a73df290268dba5e1920932c130ed7fa4704927",
+        "version" : "0.2.0"
       }
     },
     {
