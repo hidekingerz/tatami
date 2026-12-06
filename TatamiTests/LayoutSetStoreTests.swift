@@ -42,6 +42,25 @@ final class LayoutSetStoreTests {
         #expect(LayoutSetStore(defaults: defaults).sets.map(\.name) == ["c", "a", "b"])
     }
 
+    @Test func 削除したセットを元の位置に戻せる() {
+        let store = LayoutSetStore(defaults: defaults)
+        store.add(LayoutSet(name: "a"))
+        let b = LayoutSet(name: "b", rows: [row("x")])
+        store.add(b)
+        store.add(LayoutSet(name: "c"))
+        store.remove(id: b.id)
+        store.insert(b, at: 1)
+        #expect(store.sets.map(\.name) == ["a", "b", "c"])
+        #expect(LayoutSetStore(defaults: defaults).sets == store.sets)
+    }
+
+    @Test func 戻す位置が末尾より後ろなら末尾に足す() {
+        let store = LayoutSetStore(defaults: defaults)
+        store.add(LayoutSet(name: "a"))
+        store.insert(LayoutSet(name: "b"), at: 5)
+        #expect(store.sets.map(\.name) == ["a", "b"])
+    }
+
     @Test func 壊れたJSONは退避して空で起動する() {
         defaults.set(Data("not json".utf8), forKey: LayoutSetStore.key)
         let store = LayoutSetStore(defaults: defaults)

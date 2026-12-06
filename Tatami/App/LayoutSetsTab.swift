@@ -304,17 +304,34 @@ struct LayoutSetEditor: View {
             isPresented: $isConfirmingDelete
         ) {
             Button("削除", role: .destructive) {
-                store.remove(id: set.id)
+                deleteSet()
             }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("行とショートカットキーの割り当ても消えます。")
+            Text("行とショートカットキーの割り当ても消えます。⌘Z で元に戻せます。")
         }
     }
 
     private var nameBorderOpacity: Double {
         if isNameFocused { return 0.8 }
         return isHoveringName ? 0.5 : 0
+    }
+
+    /// セットを消し、⌘Z で同じ位置に、記録していたキーごと戻せるようにする。
+    /// 削除で ShortcutRegistrar がキーを消すので、消す前のキーを覚えておき、戻したあと（ハンドラが付き直したあと）に記録し直す。
+    private func deleteSet() {
+        guard let latest = store.set(id: set.id),
+              let index = store.sets.firstIndex(where: { $0.id == latest.id }) else { return }
+        let shortcut = KeyboardShortcuts.getShortcut(for: latest.shortcutName)
+        store.remove(id: latest.id)
+        undoManager?.registerUndo(withTarget: store) { store in
+            guard store.set(id: latest.id) == nil else { return }
+            store.insert(latest, at: index)
+            if let shortcut {
+                KeyboardShortcuts.setShortcut(shortcut, for: latest.shortcutName)
+            }
+        }
+        undoManager?.setActionName("セットの削除")
     }
 
     /// 行を消し、⌘Z で同じ位置に戻せるようにする。
