@@ -9,19 +9,9 @@ import SwiftUI
 /// 閉じるときは開く前に前面だったアプリへ戻す。メニューバーアプリは窓を閉じてもアクティブなままで、
 /// 戻さないと既存コマンドが `NSApp.isActive` の判定で beep し続けるため。
 @MainActor
-final class PickerPanel: NSPanel {
+final class PickerPanel: FloatingPanel {
     /// 文字サイズが標準のときの大きさ。倍率を掛けた固定サイズで出し、一覧はその中でスクロールする（fuda のパネルと同じ）。
     static let baseSize = CGSize(width: 560, height: 440)
-
-    /// 文字サイズの倍率を掛けた大きさ。
-    static func size(for textSize: TextSize) -> CGSize {
-        CGSize(width: baseSize.width * textSize.scale, height: baseSize.height * textSize.scale)
-    }
-
-    /// 可視領域 visible の中で、横は中央、縦は中央より可視領域の高さの 1 割上に置く原点（fuda の `positionPanel` と同じ式）。
-    static func origin(for size: CGSize, in visible: CGRect) -> CGPoint {
-        CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2 + visible.height * 0.1)
-    }
 
     private let store: LayoutSetStore
     private let inputSource: any InputSourceSwitching
@@ -55,20 +45,8 @@ final class PickerPanel: NSPanel {
         self.onEdit = onEdit
         self.onEditRegion = onEditRegion
         self.onDismiss = onDismiss
-        // fuda のパネルと同じ窓: 信号ボタン付きで、タイトルバーは透明、背景をドラッグして動かせる。
-        super.init(
-            contentRect: CGRect(origin: .zero, size: Self.baseSize),
-            styleMask: [.titled, .fullSizeContentView, .closable],
-            backing: .buffered,
-            defer: true
-        )
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        isMovableByWindowBackground = true
-        level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
+        // 窓の作りは funpon の FloatingPanel（fuda のパネルと同じ）。検索欄に入力させるので前面に出す。
+        super.init(contentSize: Self.baseSize, activates: true)
 
         // 大きさは show() で文字サイズから決める。中身に合わせて窓を伸び縮みさせない。
         let hosting = NSHostingView(
@@ -87,9 +65,6 @@ final class PickerPanel: NSPanel {
         hosting.sizingOptions = []
         contentView = hosting
     }
-
-    /// 検索欄に入力できるよう key になれるようにする（非アクティブ化パネルではないが、明示しておく）。
-    override var canBecomeKey: Bool { true }
 
     /// 出ていれば閉じ、出ていなければマウスのある画面の中央やや上に出して key にする。
     func toggle() {
@@ -125,12 +100,7 @@ final class PickerPanel: NSPanel {
         inputSource.enterASCII()
         state.reset()
 
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? .zero
-        let size = Self.size(for: .current(key: TextSize.pickerDefaultsKey))
-        setContentSize(size)
-        setFrameOrigin(Self.origin(for: frame.size, in: visible))
+        place(size: Self.size(base: Self.baseSize, scale: TextSize.current(key: TextSize.pickerDefaultsKey).scale))
 
         // activateIgnoringOtherApps は macOS 14 で非推奨（効果なし）なので、協調的アクティブ化を使う。
         NSApp.activate()
