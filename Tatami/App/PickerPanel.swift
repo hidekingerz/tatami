@@ -1,5 +1,6 @@
 // Tatami/App/PickerPanel.swift
 import AppKit
+import Funpon
 import SwiftUI
 
 /// レイアウトセットと区画のピッカーを出すパネル。開いている間は入力ソースを ASCII にし、閉じたら戻す。
@@ -13,7 +14,7 @@ final class PickerPanel: NSPanel {
     static let baseSize = CGSize(width: 560, height: 440)
 
     /// 文字サイズの倍率を掛けた大きさ。
-    static func size(for textSize: PickerTextSize) -> CGSize {
+    static func size(for textSize: TextSize) -> CGSize {
         CGSize(width: baseSize.width * textSize.scale, height: baseSize.height * textSize.scale)
     }
 
@@ -127,7 +128,7 @@ final class PickerPanel: NSPanel {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
-        let size = Self.size(for: .current())
+        let size = Self.size(for: .current(key: TextSize.pickerDefaultsKey))
         setContentSize(size)
         setFrameOrigin(Self.origin(for: frame.size, in: visible))
 

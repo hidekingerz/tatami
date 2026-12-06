@@ -1,10 +1,11 @@
 // Tatami/App/Settings/GeneralPane.swift
+import Funpon
 import KeyboardShortcuts
 import SwiftUI
 
 /// 設定の「一般」タブ。ピッカーを開くキーと、ピッカーの文字サイズ（fuda の「一般」タブと同じ形）。
 struct GeneralPane: View {
-    @AppStorage(PickerTextSize.defaultsKey) private var textSize: PickerTextSize = .large
+    @AppStorage(TextSize.pickerDefaultsKey) private var textSize: TextSize = .large
 
     var body: some View {
         Form {
@@ -16,7 +17,7 @@ struct GeneralPane: View {
             }
             Section("表示") {
                 Picker("ピッカーの文字サイズ", selection: $textSize) {
-                    ForEach(PickerTextSize.allCases) { size in
+                    ForEach(TextSize.allCases) { size in
                         Text(size.label).tag(size)
                     }
                 }
