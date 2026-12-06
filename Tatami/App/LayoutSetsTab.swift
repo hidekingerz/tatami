@@ -3,25 +3,15 @@ import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
-/// 設定画面の「セット」タブ。セットアップの警告、セットの一覧と編集を並べる。
+/// 設定画面の「セット」タブ。セットの一覧と編集を並べる。Mission Control の前提の確認は「権限」タブにある。
 ///
 /// セットの読み書きは `LayoutSetStore` のメソッドだけで行い、変更はその場で保存する。
 /// `store.onChange` は ShortcutRegistrar がホットキーの同期に使う唯一の口なので、ここでは触らない。
 struct LayoutSetsTab: View {
     let model: AppModel
 
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
     /// 展開しているセット。
     @State private var expanded: Set<UUID> = []
-    /// Mission Control の自動並べ替え（mru-spaces）がオンか。表示のたびに読み直す。
-    @State private var rearrangesSpaces = false
-    /// 「アプリケーションの切り替えで…スペースに切り替える」（workspaces-auto-swoosh）がオンか。表示のたびに読み直す。
-    @State private var switchesToAppSpace = true
-    /// 「デスクトップ N へ切り替え」が有効な N。表示のたびに読み直す。
-    @State private var enabledDesktopShortcuts: Set<Int> = []
-    @State private var isConfirmingDisable = false
-    @State private var disableFailed = false
     @State private var isCapturing = false
 
     init(model: AppModel) {
@@ -30,59 +20,8 @@ struct LayoutSetsTab: View {
 
     private var store: LayoutSetStore { model.layoutSets }
 
-    /// いずれかのセットの行が指しているデスクトップ番号。
-    private var usedDesktops: Set<Int> {
-        Set(store.sets.flatMap(\.rows).compactMap(\.desktop))
-    }
-
-    /// 使っているのにショートカットがオフのデスクトップ番号。
-    private var desktopsWithoutShortcut: [Int] {
-        usedDesktops.subtracting(enabledDesktopShortcuts).sorted()
-    }
-
     var body: some View {
         Form {
-            if rearrangesSpaces && !usedDesktops.isEmpty {
-                Section {
-                    warning(
-                        "Mission Control の「最新の使用状況に基づいて操作スペースを自動的に並べ替える」がオンです。"
-                            + "オンの間はデスクトップ番号への移動を飛ばします。",
-                        buttonTitle: "オフにする…"
-                    ) {
-                        isConfirmingDisable = true
-                    }
-                }
-            }
-
-            if !switchesToAppSpace && !usedDesktops.isEmpty {
-                Section {
-                    warning(
-                        "Mission Control の「アプリケーションの切り替えで、アプリケーションのウインドウが開いているスペースに切り替える」がオフです。"
-                            + "オンでないと別デスクトップの窓を回収できません。",
-                        buttonTitle: "システム設定を開く"
-                    ) {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") {
-                            openURL(url)
-                        }
-                    }
-                }
-            }
-
-            if !desktopsWithoutShortcut.isEmpty {
-                Section {
-                    warning(
-                        "デスクトップ \(desktopsWithoutShortcut.map(String.init).joined(separator: "、")) "
-                            + "へ切り替えるショートカットがオフです。"
-                            + "システム設定 → キーボード → キーボードショートカット → Mission Control で有効にしてください。",
-                        buttonTitle: "システム設定を開く"
-                    ) {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts") {
-                            openURL(url)
-                        }
-                    }
-                }
-            }
-
             Section("セット") {
                 if store.sets.isEmpty {
                     Text("セットはまだありません")
@@ -108,46 +47,17 @@ struct LayoutSetsTab: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog(
-            "Dock を再起動します。デスクトップの並びが変わることがあります。",
-            isPresented: $isConfirmingDisable
-        ) {
-            Button("オフにする") {
-                disableAutomaticRearrangement()
-            }
-            Button("キャンセル", role: .cancel) {}
-        }
-        .alert("自動並べ替えをオフにできませんでした", isPresented: $disableFailed) {
-            Button("OK") {}
-        } message: {
-            Text("システム設定 → デスクトップと Dock で手動でオフにしてください")
-        }
         .sheet(isPresented: $isCapturing) {
             CaptureSheet { desktop in
                 captureCurrentLayout(desktop: desktop)
             }
         }
         .onAppear {
-            refreshWarnings()
             expandSelectedSet()
-        }
-        .onChange(of: scenePhase) {
-            refreshWarnings()
         }
         // 設定画面が開いたままピッカーの ⌘E で別のセットを指定された場合も展開する。
         .onChange(of: model.navigation.pendingSetID) {
             expandSelectedSet()
-        }
-    }
-
-    private func warning(_ message: String, buttonTitle: String, action: @escaping () -> Void) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.yellow)
-            Text(message)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Button(buttonTitle, action: action)
         }
     }
 
@@ -169,26 +79,6 @@ struct LayoutSetsTab: View {
         guard let selectedID = model.navigation.pendingSetID else { return }
         expanded.insert(selectedID)
         model.navigation.pendingSetID = nil
-    }
-
-    /// OS 側の設定（自動並べ替え、アプリのスペースへの切替、デスクトップ切り替えのショートカット）を読み直す。
-    private func refreshWarnings() {
-        rearrangesSpaces = model.dockPreferences.rearrangesSpacesAutomatically
-        switchesToAppSpace = model.dockPreferences.switchesToAppSpace
-        enabledDesktopShortcuts = Set(LayoutRow.desktopRange.filter {
-            model.missionControl.switchToDesktopShortcut($0) != nil
-        })
-    }
-
-    /// mru-spaces を書き換えて Dock を再起動する（終了を待つので少し固まる）。
-    /// Dock の再起動で利用者が別のデスクトップへ飛ぶことがあり onAppear は当てにならないので、直後に読み直す。
-    private func disableAutomaticRearrangement() {
-        do {
-            try model.dockPreferences.disableAutomaticRearrangement()
-        } catch {
-            disableFailed = true
-        }
-        refreshWarnings()
     }
 
     /// いまの配置を行にした「名称未設定」セットを足して開く。

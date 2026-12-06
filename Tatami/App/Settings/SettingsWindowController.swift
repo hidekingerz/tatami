@@ -70,10 +70,9 @@ final class SettingsWindowController {
                 .frame(width: 520, height: 560)
         case .layoutSets:
             LayoutSetsTab(model: model)
-                .frame(width: 760, height: 560)
+                .frame(width: 760, height: 600)
         case .permissions:
-            Form {}
-                .settingsForm(width: 520)
+            PermissionsPane(model: model)
         }
     }
 }
