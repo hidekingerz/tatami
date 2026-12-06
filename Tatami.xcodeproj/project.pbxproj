@@ -144,9 +144,10 @@
 				};
 			};
 			buildConfigurationList = AA0000000000000000000020 /* Build configuration list for PBXProject "Tatami" */;
-			developmentRegion = en;
+			developmentRegion = ja;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				ja,
 				en,
 				Base,
 			);

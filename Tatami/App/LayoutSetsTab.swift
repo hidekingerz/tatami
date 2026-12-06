@@ -49,7 +49,7 @@ struct LayoutSetsTab: View {
             if rearrangesSpaces && !usedDesktops.isEmpty {
                 Section {
                     warning(
-                        "Mission Control の『最新の使用状況に基づいて操作スペースを自動的に並べ替える』がオンです。"
+                        "Mission Control の「最新の使用状況に基づいて操作スペースを自動的に並べ替える」がオンです。"
                             + "オンの間はデスクトップ番号への移動を飛ばします。",
                         buttonTitle: "オフにする…"
                     ) {
@@ -209,6 +209,13 @@ struct LayoutSetEditor: View {
     let store: LayoutSetStore
     @Binding var isExpanded: Bool
 
+    @Environment(\.undoManager) private var undoManager
+    /// セットの削除は行・キー・絞り込みをまとめて失うので、確認してから行う。
+    @State private var isConfirmingDelete = false
+    /// 名前欄にポインタが乗っているか。乗っているかフォーカスがあるときだけ枠を出し、編集できると分かるようにする。
+    @State private var isHoveringName = false
+    @FocusState private var isNameFocused: Bool
+
     /// 同じアプリの行が 2 つ以上あり、どれもタイトルで絞り込んでいない bundle identifier。
     private var ambiguousBundleIDs: Set<String> {
         let groups = Dictionary(grouping: set.rows, by: \.bundleIdentifier)
@@ -241,7 +248,7 @@ struct LayoutSetEditor: View {
                         }
                     },
                     onDelete: {
-                        edit { set in set.rows.removeAll { $0.id == row.id } }
+                        deleteRow(row)
                     }
                 )
             }
@@ -258,9 +265,9 @@ struct LayoutSetEditor: View {
                 // 削除はヘッダに置かない。DisclosureGroup のラベルにボタンがあると、行全体の「押す」操作
                 // （アクセシビリティや Space キー）がそのボタンに回され、開くつもりでセットが消える。
                 Button(role: .destructive) {
-                    store.remove(id: set.id)
+                    isConfirmingDelete = true
                 } label: {
-                    Label("セットを削除", systemImage: "trash")
+                    Label("セットを削除…", systemImage: "trash")
                 }
             }
             .buttonStyle(.borderless)
@@ -274,15 +281,53 @@ struct LayoutSetEditor: View {
                     set: { name in edit { set in set.name = name } }
                 ))
                 .labelsHidden()
+                .textFieldStyle(.plain)
+                .focused($isNameFocused)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(Color.secondary.opacity(nameBorderOpacity), lineWidth: 1)
+                )
+                .onHover { isHoveringName = $0 }
                 .help("クリックして名前を変更")
                 KeyboardShortcuts.Recorder(for: set.shortcutName)
             }
             .contextMenu {
-                Button("セットを削除", role: .destructive) {
-                    store.remove(id: set.id)
+                Button("セットを削除…", role: .destructive) {
+                    isConfirmingDelete = true
                 }
             }
         }
+        .confirmationDialog(
+            "セット「\(set.name)」を削除しますか？",
+            isPresented: $isConfirmingDelete
+        ) {
+            Button("削除", role: .destructive) {
+                store.remove(id: set.id)
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("行とショートカットキーの割り当ても消えます。")
+        }
+    }
+
+    private var nameBorderOpacity: Double {
+        if isNameFocused { return 0.8 }
+        return isHoveringName ? 0.5 : 0
+    }
+
+    /// 行を消し、⌘Z で同じ位置に戻せるようにする。
+    private func deleteRow(_ row: LayoutRow) {
+        guard let index = store.set(id: set.id)?.rows.firstIndex(where: { $0.id == row.id }) else { return }
+        edit { set in set.rows.remove(at: index) }
+        let setID = set.id
+        undoManager?.registerUndo(withTarget: store) { store in
+            guard var latest = store.set(id: setID) else { return }
+            latest.rows.insert(row, at: min(index, latest.rows.count))
+            store.update(latest)
+        }
+        undoManager?.setActionName("行の削除")
     }
 
     /// store にある最新の値を変更して保存する。描画時点の `set` を元にすると、
@@ -355,7 +400,7 @@ struct LayoutRowEditor: View {
                 }
                 .buttonStyle(.borderless)
                 .frame(width: LayoutRowColumns.remove)
-                .help("行を削除")
+                .help("行を削除（⌘Z で元に戻せます）")
             }
             if row.isNoOp {
                 hint("区画もデスクトップも変えないので、この行は何もしません")
@@ -504,13 +549,13 @@ private struct CaptureSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("いまの配置を保存")
                 .font(.headline)
-            Picker("このセットはデスクトップ何番ですか", selection: $desktop) {
-                Text("指定しない").tag(Int?.none)
+            Picker("各行のデスクトップ", selection: $desktop) {
+                Text("変えない").tag(Int?.none)
                 ForEach(Array(LayoutRow.desktopRange), id: \.self) { number in
                     Text("\(number)").tag(Int?.some(number))
                 }
             }
-            Text("いま表示しているデスクトップの番号です。macOS は番号を教えてくれないので、tatami は推測しません。")
+            Text("いま表示しているデスクトップの番号を選ぶと、適用時にそのデスクトップへ移します。macOS は番号を教えてくれないので、tatami は推測しません。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

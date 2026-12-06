@@ -39,7 +39,11 @@ struct SettingsView: View {
             }
             LayoutSetsTab(model: model)
                 .tabItem {
-                    Label("セット", systemImage: "rectangle.3.group")
+                    Label {
+                        Text("セット")
+                    } icon: {
+                        Image(nsImage: RegionGlyph.layoutSetsTabImage)
+                    }
                 }
                 .tag(SettingsTab.layoutSets(selectedID: nil))
         }
