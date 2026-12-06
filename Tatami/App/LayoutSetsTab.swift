@@ -28,7 +28,9 @@ struct LayoutSetsTab: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.sets) { set in
-                    LayoutSetEditor(set: set, store: store, isExpanded: expansion(for: set.id))
+                    LayoutSetEditor(set: set, store: store, isExpanded: expansion(for: set.id)) { deleted in
+                        model.hud.show(deleted.deletedMessage, symbolName: "trash")
+                    }
                 }
             }
 
@@ -94,10 +96,10 @@ struct LayoutSetEditor: View {
     let set: LayoutSet
     let store: LayoutSetStore
     @Binding var isExpanded: Bool
+    /// セットを消したあとに呼ぶ。HUD で消したことと戻し方を知らせる。
+    var onDeleted: (LayoutSet) -> Void = { _ in }
 
     @Environment(\.undoManager) private var undoManager
-    /// セットの削除は行・キー・絞り込みをまとめて失うので、確認してから行う。
-    @State private var isConfirmingDelete = false
     /// 名前欄にポインタが乗っているか。乗っているかフォーカスがあるときだけ枠を出し、編集できると分かるようにする。
     @State private var isHoveringName = false
     @FocusState private var isNameFocused: Bool
@@ -150,10 +152,11 @@ struct LayoutSetEditor: View {
                 Spacer()
                 // 削除はヘッダに置かない。DisclosureGroup のラベルにボタンがあると、行全体の「押す」操作
                 // （アクセシビリティや Space キー）がそのボタンに回され、開くつもりでセットが消える。
+                // ⌘Z で戻せるので確認は出さない。消したことと戻し方は HUD で知らせる（行の削除と同じ）。
                 Button(role: .destructive) {
-                    isConfirmingDelete = true
+                    deleteSet()
                 } label: {
-                    Label("セットを削除…", systemImage: "trash")
+                    Label("セットを削除", systemImage: "trash")
                 }
             }
             .buttonStyle(.borderless)
@@ -180,21 +183,10 @@ struct LayoutSetEditor: View {
                 KeyboardShortcuts.Recorder(for: set.shortcutName)
             }
             .contextMenu {
-                Button("セットを削除…", role: .destructive) {
-                    isConfirmingDelete = true
+                Button("セットを削除", role: .destructive) {
+                    deleteSet()
                 }
             }
-        }
-        .confirmationDialog(
-            "セット「\(set.name)」を削除しますか？",
-            isPresented: $isConfirmingDelete
-        ) {
-            Button("削除", role: .destructive) {
-                deleteSet()
-            }
-            Button("キャンセル", role: .cancel) {}
-        } message: {
-            Text("行とショートカットキーの割り当ても消えます。⌘Z で元に戻せます。")
         }
     }
 
@@ -218,6 +210,7 @@ struct LayoutSetEditor: View {
             }
         }
         undoManager?.setActionName("セットの削除")
+        onDeleted(latest)
     }
 
     /// 行を消し、⌘Z で同じ位置に戻せるようにする。

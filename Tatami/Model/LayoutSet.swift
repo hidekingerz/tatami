@@ -65,3 +65,10 @@ struct LayoutSet: Identifiable, Codable, Hashable, Sendable {
         self.rows = rows
     }
 }
+
+extension LayoutSet {
+    /// 設定でセットを消したときに HUD に出す文言。確認ダイアログを出さない代わりに、⌘Z で戻せることを知らせる。
+    var deletedMessage: String {
+        "セット「\(name)」を削除しました（⌘Z で戻せます）"
+    }
+}
