@@ -25,6 +25,8 @@ final class PickerState {
     var selectedIndex = 0
     /// 内訳を開いているセット。
     var expandedID: UUID?
+    /// 区画を当てるウィンドウのアプリ名。ピッカーを開く前に前面だったアプリ。動かすウィンドウがなければ nil。
+    var regionTargetAppName: String?
     /// 増えるたびに検索欄へフォーカスを移す合図。パネルは使い回すので onAppear だけでは足りない。
     private(set) var focusRequest = 0
 
@@ -63,11 +65,27 @@ final class PickerState {
     }
 
     /// 開くたびに、検索と選択と内訳を初期状態に戻し、検索欄へフォーカスを移す。タブは前回のまま。
-    func reset() {
+    /// セットのタブでは、前回適用したセットを選んだ状態にする（⏎ だけでもう一度適用できる）。
+    func reset(sets: [LayoutSet]) {
         query = ""
-        selectedIndex = 0
+        let lastID = defaults.string(forKey: Self.lastAppliedSetKey).flatMap(UUID.init(uuidString:))
+        selectedIndex = tab == .sets ? (sets.firstIndex { $0.id == lastID } ?? 0) : 0
         expandedID = nil
         focusRequest += 1
+    }
+
+    /// 区画のタブで、どのウィンドウに効くかを先に知らせる文言。
+    static func regionTargetMessage(appName: String?) -> String {
+        guard let appName else { return "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください" }
+        return "\(appName) のウィンドウを動かします"
+    }
+
+    /// 前回適用したセットの id を保存するキー。
+    static let lastAppliedSetKey = "picker.lastAppliedSetID"
+
+    /// セットを適用したら呼ぶ。ショートカットやメニューから適用したときも覚える。
+    static func recordApplied(_ set: LayoutSet, defaults: UserDefaults = .standard) {
+        defaults.set(set.id.uuidString, forKey: lastAppliedSetKey)
     }
 }
 
@@ -133,6 +151,9 @@ struct PickerView: View {
         VStack(spacing: 0) {
             searchBar
             Divider()
+            if state.tab == .regions {
+                regionTargetLine
+            }
             if otherTabMatchCount > 0 {
                 otherTabHint
             }
@@ -202,6 +223,29 @@ struct PickerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    /// 区画のタブで、どのウィンドウに効くかを先に出す。動かすウィンドウがないときは、選んでから失敗させない。
+    private var regionTargetLine: some View {
+        let hasTarget = state.regionTargetAppName != nil
+        return HStack(spacing: 6) {
+            Image(systemName: hasTarget ? "macwindow" : "exclamationmark.triangle")
+            Text(PickerState.regionTargetMessage(appName: state.regionTargetAppName))
+            Spacer()
+        }
+        .font(.system(size: 11 * scale))
+        .foregroundStyle(hasTarget ? Color.secondary : Color.primary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    /// 区画を当てられるか。当てるウィンドウがなければビープを鳴らして何もしない。
+    private func applyRegionIfPossible(_ action: SnapAction) {
+        guard state.regionTargetAppName != nil else {
+            NSSound.beep()
+            return
+        }
+        onApplyRegion(action)
     }
 
     /// 今のタブで見つからなくても、もう一方にあることを知らせる。クリックか ⇥ で切り替える。
@@ -291,15 +335,17 @@ struct PickerView: View {
                 keyLabel: keyLabel(for: action),
                 onToggleFavorite: { toggleFavorite(action) }
             )
+            .opacity(state.regionTargetAppName == nil ? 0.5 : 1)
             .contentShape(Rectangle())
-            .onTapGesture { onApplyRegion(action) }
+            .onTapGesture { applyRegionIfPossible(action) }
             .contextMenu {
-                Button("適用") { onApplyRegion(action) }
+                Button("適用") { applyRegionIfPossible(action) }
+                    .disabled(state.regionTargetAppName == nil)
                 Button("編集") { onEditRegion(action.editCategory) }
                 Divider()
                 Button(isFavorite ? "お気に入りから外す" : "お気に入りに追加") { toggleFavorite(action) }
             }
-            .accessibilityAction { onApplyRegion(action) }
+            .accessibilityAction { applyRegionIfPossible(action) }
         }
     }
 
@@ -377,7 +423,7 @@ struct PickerView: View {
             if edit {
                 onEditRegion(action.editCategory)
             } else {
-                onApplyRegion(action)
+                applyRegionIfPossible(action)
             }
         }
     }

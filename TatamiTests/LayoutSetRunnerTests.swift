@@ -20,12 +20,13 @@ struct LayoutSetRunnerTests {
 
     func makeRunner(rearranges: Bool = false,
                     onStarted: @escaping @MainActor (LayoutSet) -> Void = { _ in },
+                    onProgress: @escaping @MainActor (LayoutRunProgress) -> Void = { _ in },
                     onFinished: @escaping @MainActor (LayoutRunResult) -> Void = { _ in }) -> LayoutSetRunner {
         LayoutSetRunner(enumerator: enumerator, windowService: windows,
                         placer: WindowPlacer(windowService: windows, screens: FakeScreenProvider.single),
                         spaceMover: mover, dockPreferences: FakeDockPreferences(rearrangesSpacesAutomatically: rearranges),
                         permission: permission, onScreenTimeout: .milliseconds(50), settleInterval: .zero,
-                        onStarted: onStarted, onFinished: onFinished)
+                        onStarted: onStarted, onProgress: onProgress, onFinished: onFinished)
     }
 
     let set = LayoutSet(name: "連絡", rows: [
@@ -206,6 +207,16 @@ struct LayoutSetRunnerTests {
         #expect(results[0].skippedDesktopMoves)
         #expect(results[0].placed.count == 2)
         #expect(results[0].summary.hasSuffix(" ・ デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）"))
+    }
+
+    @Test func 行を運ぶたびに進み具合を知らせる() async {
+        enumerator.windowsByBundle = ["line": [Self.line], "discord": [Self.discord]]
+        allOnScreen()
+        var progress: [LayoutRunProgress] = []
+        _ = await makeRunner(rearranges: true, onProgress: { progress.append($0) }).apply(set)
+        #expect(progress.map(\.done) == [0, 1, 2])
+        #expect(progress.allSatisfy { $0.total == 2 })
+        #expect(progress.allSatisfy { !$0.movesDesktops })
     }
 
     @Test func 権限がなければ何もせずfalse() async {

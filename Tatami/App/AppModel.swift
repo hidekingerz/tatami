@@ -73,6 +73,8 @@ final class AppModel {
             dockPreferences: dockPreferences,
             permission: permission,
             onStarted: { set in hud.showPersistent("\(set.name) を適用中…", symbolName: "arrow.triangle.2.circlepath") },
+            // 何行目かと、デスクトップを移すならマウスに触らないことを知らせる。
+            onProgress: { progress in hud.showPersistent(progress.message, symbolName: "arrow.triangle.2.circlepath") },
             onFinished: { result in
                 // セットが窓を動かしたので、直前のスナップの記憶はもう当てにならない。
                 engine.clearMemory()
@@ -117,6 +119,7 @@ final class AppModel {
     /// ピッカーが開いていると tatami が前面に残り、合成マウス操作を邪魔するので先に閉じる。
     func apply(_ set: LayoutSet) {
         closePicker()
+        PickerState.recordApplied(set)
         let runner = self.runner
         let hud = self.hud
         let permission = self.permission
@@ -149,11 +152,14 @@ final class AppModel {
         // これから開くときだけ、動かす対象を記憶する（PickerPanel.show() が tatami をアクティブにする前に）。
         // tatami 自身が前面なら、前面アプリの窓は tatami の窓なので記憶しない。
         if !picker.isVisible {
-            if NSWorkspace.shared.frontmostApplication == NSRunningApplication.current {
+            let frontmost = NSWorkspace.shared.frontmostApplication
+            if frontmost == NSRunningApplication.current {
                 engine.forgetRememberedWindow()
             } else {
                 engine.rememberFocusedWindow()
             }
+            // 区画のタブで、どのウィンドウに効くかを先に出す。
+            picker.setRegionTarget(appName: engine.rememberedWindow == nil ? nil : frontmost?.localizedName)
         }
         picker.toggle()
     }

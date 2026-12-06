@@ -71,6 +71,11 @@ final class PickerPanel: FloatingPanel {
         contentView = hosting
     }
 
+    /// 区画を当てるウィンドウのアプリ名。開く前に AppModel が決める。ない場合は nil。
+    func setRegionTarget(appName: String?) {
+        state.regionTargetAppName = appName
+    }
+
     /// 出ていれば閉じ、出ていなければマウスのある画面の中央やや上に出して key にする。
     func toggle() {
         if isVisible {
@@ -103,7 +108,7 @@ final class PickerPanel: FloatingPanel {
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApp = frontmost == NSRunningApplication.current ? nil : frontmost
         inputSource.enterASCII()
-        state.reset()
+        state.reset(sets: store.sets)
 
         place(size: Self.currentSize())
 

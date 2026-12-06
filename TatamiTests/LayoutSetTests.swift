@@ -53,3 +53,9 @@ struct LayoutSetTests {
         #expect(set.rows[0].desktop == 2)
     }
 }
+
+struct LayoutSetDeletedMessageTests {
+    @Test func 削除したら名前と取り消し方を知らせる() {
+        #expect(LayoutSet(name: "連絡").deletedMessage == "セット「連絡」を削除しました（⌘Z で戻せます）")
+    }
+}

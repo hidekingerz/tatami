@@ -74,6 +74,28 @@ struct LayoutRunResult: Sendable {
     }
 }
 
+/// 適用中の進み具合。HUD の「適用中…」の文言に使う。
+struct LayoutRunProgress: Equatable {
+    let set: LayoutSet
+    /// 運び終えた行の数。
+    let done: Int
+    /// 運ぶ行の数（起動していないアプリなどで飛ばす行は含めない）。
+    let total: Int
+    /// デスクトップの移動がある。合成したマウス操作の途中でマウスが動くと、その行の移動が中止される。
+    let movesDesktops: Bool
+
+    var message: String {
+        var text = "\(set.name) を適用中…"
+        if total > 1 {
+            text += "（\(min(done + 1, total)) / \(total)）"
+        }
+        if movesDesktops {
+            text += " ・ マウスを動かさずにお待ちください"
+        }
+        return text
+    }
+}
+
 /// レイアウトセットを行の順に適用する（設計書 §2.4）。
 ///
 /// 実行中だけ「tatami が信じている現在のデスクトップ番号」を持ち、activate などで自分以外の切替が起きたら
@@ -94,6 +116,7 @@ final class LayoutSetRunner {
     private let onScreenTimeout: Duration
     private let settleInterval: Duration
     private let onStarted: @MainActor (LayoutSet) -> Void
+    private let onProgress: @MainActor (LayoutRunProgress) -> Void
     private let onFinished: @MainActor (LayoutRunResult) -> Void
 
     /// - Parameters:
@@ -106,6 +129,7 @@ final class LayoutSetRunner {
         onScreenTimeout: Duration = .seconds(1),
         settleInterval: Duration = .milliseconds(300),
         onStarted: @escaping @MainActor (LayoutSet) -> Void,
+        onProgress: @escaping @MainActor (LayoutRunProgress) -> Void = { _ in },
         onFinished: @escaping @MainActor (LayoutRunResult) -> Void
     ) {
         self.enumerator = enumerator
@@ -117,6 +141,7 @@ final class LayoutSetRunner {
         self.onScreenTimeout = onScreenTimeout
         self.settleInterval = settleInterval
         self.onStarted = onStarted
+        self.onProgress = onProgress
         self.onFinished = onFinished
     }
 
@@ -152,7 +177,14 @@ final class LayoutSetRunner {
         var placed: [LayoutRow] = []
         var failed: [FailedRow] = []
 
-        for step in plan.steps {
+        let movesDesktops = !skipMoves && plan.steps.contains { $0.row.desktop != nil }
+        func report(_ done: Int) {
+            onProgress(LayoutRunProgress(set: set, done: done, total: plan.steps.count, movesDesktops: movesDesktops))
+        }
+        report(0)
+
+        for (index, step) in plan.steps.enumerated() {
+            defer { report(index + 1) }
             let row = step.row
             let window = step.window.handle
             // 行につき最初の 1 つだけ記録する。
