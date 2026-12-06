@@ -1,33 +1,49 @@
-// Tatami/App/SettingsView.swift
+// Tatami/App/Settings/ShortcutsPane.swift
 import KeyboardShortcuts
 import SwiftUI
 
-/// 1 カテゴリ分のコマンド一覧。
-struct CommandListTab: View {
-    let category: SnapCommand.Category
+/// 設定の「ショートカット」タブ。27 コマンドをカテゴリの見出しで区切って 1 枚に並べる。
+/// ピッカーの ⌘E（区画）で開かれたときは、そのカテゴリの見出しまでスクロールする。
+struct ShortcutsPane: View {
     let settings: CommandSettings
     let favorites: FavoriteRegions
+    let navigation: SettingsNavigation
 
     var body: some View {
-        Form {
-            Section {
-                ForEach(category.commands, id: \.self) { command in
-                    CommandRow(command: command, settings: settings, favorites: favorites)
+        ScrollViewReader { proxy in
+            Form {
+                ForEach(SnapCommand.Category.allCases, id: \.self) { category in
+                    Section {
+                        ForEach(category.commands, id: \.self) { command in
+                            CommandRow(command: command, settings: settings, favorites: favorites)
+                        }
+                    } header: {
+                        HStack {
+                            Text(category.title)
+                            Spacer()
+                            Text("\(category.commands.filter(settings.isEnabled).count) / \(category.commands.count) を使用中")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .id(category)
                 }
-            } header: {
-                HStack {
-                    Text(category.title)
-                    Spacer()
-                    Text("\(enabledCount) / \(category.commands.count) を使用中")
+                Section {
+                    Text("オフのコマンドはキーを登録しないので、他のアプリの同じキーを奪いません。")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
+            .formStyle(.grouped)
+            .onAppear { scrollToPendingCategory(proxy) }
+            .onChange(of: navigation.pendingCategory) { scrollToPendingCategory(proxy) }
         }
-        .formStyle(.grouped)
     }
 
-    private var enabledCount: Int {
-        category.commands.filter(settings.isEnabled).count
+    /// ピッカーから指定されたカテゴリの見出しへ移り、指定を消費する。
+    private func scrollToPendingCategory(_ proxy: ScrollViewProxy) {
+        guard let category = navigation.pendingCategory else { return }
+        proxy.scrollTo(category, anchor: .top)
+        navigation.pendingCategory = nil
     }
 }
 

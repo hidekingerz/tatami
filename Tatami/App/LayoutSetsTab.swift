@@ -3,7 +3,7 @@ import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
-/// 設定画面の「セット」タブ。ピッカーのキー、セットアップの警告、セットの一覧と編集を並べる。
+/// 設定画面の「セット」タブ。セットアップの警告、セットの一覧と編集を並べる。
 ///
 /// セットの読み書きは `LayoutSetStore` のメソッドだけで行い、変更はその場で保存する。
 /// `store.onChange` は ShortcutRegistrar がホットキーの同期に使う唯一の口なので、ここでは触らない。
@@ -42,10 +42,6 @@ struct LayoutSetsTab: View {
 
     var body: some View {
         Form {
-            Section("ピッカー") {
-                KeyboardShortcuts.Recorder("ピッカーを開く", name: ShortcutRegistrar.pickerName)
-            }
-
             if rearrangesSpaces && !usedDesktops.isEmpty {
                 Section {
                     warning(

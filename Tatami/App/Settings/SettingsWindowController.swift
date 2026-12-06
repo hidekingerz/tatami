@@ -64,10 +64,9 @@ final class SettingsWindowController {
     private func content(for pane: SettingsPane) -> some View {
         switch pane {
         case .general:
-            Form {}
-                .settingsForm(width: 420)
+            GeneralPane()
         case .shortcuts:
-            CommandListTab(category: .halves, settings: model.settings, favorites: model.favorites)
+            ShortcutsPane(settings: model.settings, favorites: model.favorites, navigation: model.navigation)
                 .frame(width: 520, height: 560)
         case .layoutSets:
             LayoutSetsTab(model: model)
