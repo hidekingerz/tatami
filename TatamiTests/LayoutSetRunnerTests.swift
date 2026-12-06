@@ -84,7 +84,7 @@ struct LayoutSetRunnerTests {
         allOnScreen()
         var results: [LayoutRunResult] = []
         _ = await makeRunner(rearranges: true, onFinished: { results.append($0) }).apply(Self.desktopOnlySet)
-        #expect(results[0].summary == "移動: 1 件を配置 ・ 自動並べ替えがオンなのでデスクトップ移動を飛ばしました")
+        #expect(results[0].summary == "移動: 1 件を配置 ・ デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）")
     }
 
     /// 切替を確かめた番号で spaceDidNotChange が返るのは、遅れた通知で「activate で切り替わった」と誤った場合。
@@ -193,7 +193,7 @@ struct LayoutSetRunnerTests {
         var results: [LayoutRunResult] = []
         _ = await makeRunner(onFinished: { results.append($0) }).apply(set)
         #expect(results[0].skipped.map(\.reason) == [.noMatchingWindow])
-        #expect(results[0].summary == "連絡: 3 件中 2 件を配置 ・ Microsoft Teams に合う窓がありません")
+        #expect(results[0].summary == "連絡: 3 件中 2 件を配置 ・ Microsoft Teams に合うウィンドウがありません")
     }
 
     @Test func 自動並べ替えがオンならデスクトップ移動を飛ばす() async {
@@ -205,7 +205,7 @@ struct LayoutSetRunnerTests {
         #expect(mover.calls.isEmpty)
         #expect(results[0].skippedDesktopMoves)
         #expect(results[0].placed.count == 2)
-        #expect(results[0].summary.hasSuffix(" ・ 自動並べ替えがオンなのでデスクトップ移動を飛ばしました"))
+        #expect(results[0].summary.hasSuffix(" ・ デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）"))
     }
 
     @Test func 権限がなければ何もせずfalse() async {

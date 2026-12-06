@@ -144,7 +144,7 @@ extension SnapFailure {
         switch self {
         case .notTrusted: "アクセシビリティの許可がないので、ウィンドウを動かせません"
         case .noTargetWindow: "対象のウィンドウがありません"
-        default: "ウィンドウを動かせませんでした"
+        default: "ウィンドウを動かせませんでした。もう一度試してください"
         }
     }
 }

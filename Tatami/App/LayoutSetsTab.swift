@@ -24,7 +24,7 @@ struct LayoutSetsTab: View {
         Form {
             Section("セット") {
                 if store.sets.isEmpty {
-                    Text("セットはまだありません")
+                    Text("セットはまだありません。「セットを追加」か「いまの配置を保存」で作れます")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.sets) { set in
@@ -458,7 +458,7 @@ private struct CaptureSheet: View {
                     Text("\(number)").tag(Int?.some(number))
                 }
             }
-            Text("いま表示しているデスクトップの番号を選ぶと、適用時にそのデスクトップへ移します。macOS は番号を教えてくれないので、tatami は推測しません。")
+            Text("いま表示しているデスクトップの番号を選ぶと、適用時にそのデスクトップへ移します。tatami からは今のデスクトップの番号が分からないので、選んでください。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

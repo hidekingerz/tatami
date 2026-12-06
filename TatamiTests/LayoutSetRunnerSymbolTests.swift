@@ -36,4 +36,20 @@ struct LayoutSetRunnerSymbolTests {
     @Test func デスクトップの移動を飛ばしたら全件配置でも注意() {
         #expect(result(placed: [a, b], skippedDesktopMoves: true).symbolName == "exclamationmark.triangle")
     }
+
+    func failedResult(_ error: SpaceMoveError, desktop: Int? = 2) -> LayoutRunResult {
+        let row = LayoutRow(bundleIdentifier: "a", appName: "A", action: nil, desktop: desktop)
+        return LayoutRunResult(
+            set: LayoutSet(name: "s", rows: [row]), placed: [], skipped: [],
+            failed: [FailedRow(row: row, error: error)], skippedDesktopMoves: false
+        )
+    }
+
+    @Test func 付いてこなかったら移せなかったデスクトップを書く() {
+        #expect(failedResult(.windowLeftBehind).summary == "s: 1 件中 0 件を配置 ・ A をデスクトップ 2 へ移せませんでした")
+    }
+
+    @Test func 掴めなかったら確かめることを書く() {
+        #expect(failedResult(.noGrabPoint).summary == "s: 1 件中 0 件を配置 ・ A を掴めませんでした（ウィンドウが隠れていないか確認）")
+    }
 }

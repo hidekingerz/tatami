@@ -40,13 +40,13 @@ struct LayoutRunResult: Sendable {
         // 理由は行の順に並べる。1 行は skipped か failed のどちらか一方にしか入らない。
         for row in set.rows {
             if let failure = failed.first(where: { $0.row.id == row.id }) {
-                parts.append(Self.message(for: failure.error, appName: row.appName))
+                parts.append(Self.message(for: failure.error, row: row))
             } else if let skip = skipped.first(where: { $0.row.id == row.id }) {
                 parts.append(Self.message(for: skip.reason, appName: row.appName))
             }
         }
         if skippedDesktopMoves {
-            parts.append("自動並べ替えがオンなのでデスクトップ移動を飛ばしました")
+            parts.append("デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）")
         }
         return parts.joined(separator: " ・ ")
     }
@@ -54,20 +54,21 @@ struct LayoutRunResult: Sendable {
     private static func message(for reason: SkipReason, appName: String) -> String {
         switch reason {
         case .appNotRunning: "\(appName) は起動していません"
-        case .noMatchingWindow: "\(appName) に合う窓がありません"
+        case .noMatchingWindow: "\(appName) に合うウィンドウがありません"
         case .fullScreen: "\(appName) はフルスクリーンです"
         }
     }
 
-    private static func message(for error: any Error, appName: String) -> String {
-        switch error as? SpaceMoveError {
+    private static func message(for error: any Error, row: LayoutRow) -> String {
+        let appName = row.appName
+        return switch error as? SpaceMoveError {
         case .shortcutDisabled(let desktop)?: "デスクトップ \(desktop) へ切り替えるショートカットがオフです"
         case .modifiersHeld?: "修飾キーが押されたままだったので \(appName) を移動できませんでした"
         case .windowNotOnScreen?: "\(appName) を前面に出せませんでした"
-        case .noGrabPoint?: "\(appName) のタイトルバーを掴めませんでした"
+        case .noGrabPoint?: "\(appName) を掴めませんでした（ウィンドウが隠れていないか確認）"
         case .interrupted?: "マウスが動いたので \(appName) の移動を中止しました"
         case .spaceDidNotChange(let desktop)?: "デスクトップ \(desktop) へ切り替わりませんでした"
-        case .windowLeftBehind?: "\(appName) が付いてきませんでした"
+        case .windowLeftBehind?: row.desktop.map { "\(appName) をデスクトップ \($0) へ移せませんでした" } ?? "\(appName) を移せませんでした"
         case .eventPostFailed?, .frameUnreadable?, nil: "\(appName) の配置に失敗しました"
         }
     }

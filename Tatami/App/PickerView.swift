@@ -230,7 +230,7 @@ struct PickerView: View {
     private var content: some View {
         if items.isEmpty {
             if state.tab == .sets, store.sets.isEmpty {
-                message("セットはまだありません。設定の「セット」タブで作れます")
+                message("セットはまだありません。⌘E で設定を開いて作れます")
             } else {
                 message("一致する項目はありません")
             }
@@ -361,7 +361,11 @@ struct PickerView: View {
 
     /// ⏎ は選択中の行を適用し、⌘E は設定で編集する。区画の編集はその区画のカテゴリを開く。
     private func submit(edit: Bool) {
-        guard let selected else { return }
+        guard let selected else {
+            // セットが 1 つもないときの ⌘E は、設定のセットタブを開いて作れるようにする（空のときの案内と同じ）。
+            if edit, state.tab == .sets, store.sets.isEmpty { onEdit(nil) }
+            return
+        }
         switch selected {
         case .set(let set):
             if edit {
@@ -442,7 +446,7 @@ private struct RegionRow: View {
                     .foregroundStyle(starStyle)
             }
             .buttonStyle(.borderless)
-            .help("お気に入りに追加／解除（⌘D）")
+            .help("お気に入りに追加／外す（⌘D）")
         }
         .funponRowBackground(isSelected: isSelected)
         // 行を 1 つのボタンとして読ませる。★ は名前付きのアクションで操作できるようにする。
