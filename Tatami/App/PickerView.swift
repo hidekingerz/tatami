@@ -70,15 +70,12 @@ final class PickerState {
     }
 }
 
-/// レイアウトセットと区画を選んで適用するピッカーの中身。上にタブと検索欄、中に今のタブの行、下にキーのヒント。
+/// レイアウトセットと区画を選んで適用するピッカーの中身。上にタブと検索欄、中に今のタブの行、下にキーのヒントと件数。
+/// 見た目は fuda のパネルに揃え、文字サイズの設定（`PickerTextSize`）の倍率を全体に掛ける。
 ///
 /// キー操作は検索欄がフォーカスを持っていても効くよう、ルートの `.onKeyPress` で受ける
 /// （`NSPanel.keyDown` はフィールドエディタが先に消費するので届かない）。
 struct PickerView: View {
-    static let width: CGFloat = 620
-    /// 行の一覧の高さの上限。超えたらスクロールする。
-    private static let maxListHeight: CGFloat = 400
-
     let store: LayoutSetStore
     let favorites: FavoriteRegions
     let settings: CommandSettings
@@ -90,8 +87,7 @@ struct PickerView: View {
     let onClose: () -> Void
 
     @FocusState private var isSearchFocused: Bool
-    /// 行の一覧の中身の高さ。ScrollView を中身の高さに合わせ、パネルの高さを内容に応じさせる。
-    @State private var listHeight: CGFloat = 0
+    @AppStorage(PickerTextSize.defaultsKey) private var textSize: PickerTextSize = .large
 
     init(
         store: LayoutSetStore,
@@ -114,6 +110,8 @@ struct PickerView: View {
         self.onEditRegion = onEditRegion
         self.onClose = onClose
     }
+
+    private var scale: CGFloat { textSize.scale }
 
     private var items: [PickerItem] {
         PickerState.items(tab: state.tab, sets: store.sets, favorites: favorites.regions, query: state.query)
@@ -139,11 +137,12 @@ struct PickerView: View {
             }
             content
             Divider()
-            hints
+            footer
         }
-        .frame(width: Self.width)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        // 大きさは PickerPanel が文字サイズから決める。中身は窓（タイトルバーの下）いっぱいに広げる。
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .environment(\.pickerTextScale, scale)
         .onKeyPress(.upArrow) {
             moveSelection(by: -1)
             return .handled
@@ -193,18 +192,15 @@ struct PickerView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
             TextField(
-                state.tab == .sets ? "セットを検索…" : "区画を検索…",
+                state.tab == .sets ? "セットを検索" : "区画を検索",
                 text: Binding(get: { state.query }, set: { state.query = $0 })
             )
                 .textFieldStyle(.plain)
-                .font(.system(size: 16))
+                .font(.system(size: 16 * scale))
                 .focused($isSearchFocused)
-            Text("\(items.count) 件")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     /// 今のタブで見つからなくても、もう一方にあることを知らせる。クリックか ⇥ で切り替える。
@@ -217,13 +213,12 @@ struct PickerView: View {
             HStack(spacing: 6) {
                 Text("\(state.tab.other.label)\(isOnlyLead ? "に" : "にも") \(otherTabMatchCount) 件あります")
                     .foregroundStyle(isOnlyLead ? .primary : .secondary)
-                Text("⇥ 切り替え")
-                    .foregroundStyle(isOnlyLead ? .secondary : .tertiary)
+                KeyHint(key: "⇥", label: "切り替え")
                 Spacer()
             }
-            .font(.system(size: 12, weight: isOnlyLead ? .medium : .regular))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
+            .font(.system(size: 11 * scale, weight: isOnlyLead ? .medium : .regular))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
             .background(Color.accentColor.opacity(isOnlyLead ? 0.2 : 0.08))
             .contentShape(Rectangle())
         }
@@ -245,10 +240,11 @@ struct PickerView: View {
 
     private func message(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: 13 * scale))
+            .multilineTextAlignment(.center)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var list: some View {
@@ -263,9 +259,8 @@ struct PickerView: View {
                     }
                 }
                 .padding(6)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             }
-            .frame(height: min(listHeight, Self.maxListHeight))
+            .frame(maxHeight: .infinity)
             .onChange(of: selectedID) { _, id in
                 guard let id else { return }
                 proxy.scrollTo(id)
@@ -280,18 +275,29 @@ struct PickerView: View {
             PickerRow(set: set, isSelected: isSelected, isExpanded: set.id == state.expandedID, keyLabel: keyLabel(for: set))
                 .contentShape(Rectangle())
                 .onTapGesture { onApply(set) }
+                .contextMenu {
+                    Button("適用") { onApply(set) }
+                    Button("編集") { onEdit(set) }
+                }
                 .accessibilityAction { onApply(set) }
                 .accessibilityAction(named: "編集") { onEdit(set) }
         case .region(let action):
+            let isFavorite = favorites.contains(action)
             RegionRow(
                 action: action,
                 isSelected: isSelected,
-                isFavorite: favorites.contains(action),
+                isFavorite: isFavorite,
                 keyLabel: keyLabel(for: action),
                 onToggleFavorite: { toggleFavorite(action) }
             )
             .contentShape(Rectangle())
             .onTapGesture { onApplyRegion(action) }
+            .contextMenu {
+                Button("適用") { onApplyRegion(action) }
+                Button("編集") { onEditRegion(action.editCategory) }
+                Divider()
+                Button(isFavorite ? "お気に入りから外す" : "お気に入りに追加") { toggleFavorite(action) }
+            }
             .accessibilityAction { onApplyRegion(action) }
         }
     }
@@ -307,15 +313,25 @@ struct PickerView: View {
         KeyboardShortcuts.getShortcut(for: set.shortcutName)?.description
     }
 
-    private var hints: some View {
-        Text(state.tab == .sets
-            ? "⏎ 適用  ↑↓ 選択  →← 内訳  ⌘E 編集  ⇥ 区画へ  esc 閉じる"
-            : "⏎ 適用  ↑↓ 選択  ⌘D お気に入り  ⌘E 編集  ⇥ セットへ  esc 閉じる")
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+    /// キーのヒントと件数。fuda のパネルのフッターと同じ並び。
+    private var footer: some View {
+        HStack(spacing: 14) {
+            KeyHint(key: "⏎", label: "適用")
+            if state.tab == .sets {
+                KeyHint(key: "→←", label: "内訳")
+            } else {
+                KeyHint(key: "⌘D", label: "お気に入り")
+            }
+            KeyHint(key: "⌘E", label: "編集")
+            KeyHint(key: "⇥", label: state.tab.other.label)
+            KeyHint(key: "esc", label: "閉じる")
+            Spacer()
+            Text("\(items.count) 件")
+                .foregroundStyle(.secondary)
+        }
+        .font(.system(size: 11 * scale))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     private func perform(_ command: PickerKeyCommand) {
@@ -365,6 +381,7 @@ struct PickerView: View {
 /// 検索欄の左に置くセット／区画の切り替え。クリックでも ⇥ でも切り替わる。
 /// フォーカスを取らないので、クリックしても検索欄に入力し続けられる。
 private struct PickerTabSwitcher: View {
+    @Environment(\.pickerTextScale) private var scale
     @Binding var selection: PickerTab
 
     var body: some View {
@@ -375,10 +392,10 @@ private struct PickerTabSwitcher: View {
                     selection = tab
                 } label: {
                     Text(tab.label)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: 12 * scale, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 10 * scale)
+                        .padding(.vertical, 5 * scale)
                         .background(
                             RoundedRectangle(cornerRadius: 5)
                                 .fill(isSelected ? Color.accentColor : Color.clear)
@@ -395,8 +412,9 @@ private struct PickerTabSwitcher: View {
     }
 }
 
-/// ピッカーの区画の 1 行。グリフ、区画名、割当キー、★。セットの行より低い 1 行。
+/// ピッカーの区画の 1 行。グリフ、区画名、割当キー、★。
 private struct RegionRow: View {
+    @Environment(\.pickerTextScale) private var scale
     let action: SnapAction
     let isSelected: Bool
     let isFavorite: Bool
@@ -404,12 +422,12 @@ private struct RegionRow: View {
     let onToggleFavorite: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             RegionGlyph(action: action)
-                .size(width: 36, height: 22)
+                .size(width: 36 * scale, height: 22 * scale)
                 .highlighted(isSelected)
             Text(action.title)
-                .font(.system(size: 14))
+                .font(.system(size: 13 * scale))
                 .foregroundStyle(primaryStyle)
             Spacer(minLength: 8)
             if let keyLabel {
@@ -419,17 +437,13 @@ private struct RegionRow: View {
                 onToggleFavorite()
             } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 13 * scale))
                     .foregroundStyle(starStyle)
             }
             .buttonStyle(.borderless)
             .help("お気に入りに追加／解除（⌘D）")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor : Color.clear)
-        )
+        .pickerRowBackground(isSelected: isSelected)
         // 行を 1 つのボタンとして読ませる。★ は名前付きのアクションで操作できるようにする。
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
@@ -458,8 +472,9 @@ private struct RegionRow: View {
     }
 }
 
-/// ピッカーの 1 行。グリフ、名前、要約、デスクトップのバッジ、割当キー。開いていれば下に内訳。
+/// ピッカーのセットの 1 行。グリフ、名前、要約、デスクトップのバッジ、割当キー。開いていれば下に内訳。
 private struct PickerRow: View {
+    @Environment(\.pickerTextScale) private var scale
     let set: LayoutSet
     let isSelected: Bool
     let isExpanded: Bool
@@ -468,16 +483,16 @@ private struct PickerRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 RegionGlyph(actions: set.rows.compactMap(\.action))
-                    .size(width: 48, height: 32)
+                    .size(width: 48 * scale, height: 32 * scale)
                     .highlighted(isSelected)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(set.name)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13 * scale, weight: .semibold))
                         .foregroundStyle(primaryStyle)
                     Text(summary)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11 * scale))
                         .foregroundStyle(secondaryStyle)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -485,7 +500,7 @@ private struct PickerRow: View {
                 Spacer(minLength: 8)
                 ForEach(desktops, id: \.self) { desktop in
                     Text("デスクトップ \(desktop)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10 * scale))
                         .foregroundStyle(secondaryStyle)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -499,12 +514,7 @@ private struct PickerRow: View {
                 breakdown
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor : Color.clear)
-        )
+        .pickerRowBackground(isSelected: isSelected)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -524,9 +534,9 @@ private struct PickerRow: View {
             ForEach(set.rows.filter { !$0.isNoOp }) { row in
                 HStack(spacing: 0) {
                     Text(row.appName)
-                        .frame(width: 160, alignment: .leading)
+                        .frame(width: 140 * scale, alignment: .leading)
                     Text(row.action?.title ?? "変えない")
-                        .frame(width: 120, alignment: .leading)
+                        .frame(width: 110 * scale, alignment: .leading)
                     if let desktop = row.desktop {
                         Text("デスクトップ \(desktop)")
                     }
@@ -534,10 +544,10 @@ private struct PickerRow: View {
                 .lineLimit(1)
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 11 * scale))
         .foregroundStyle(secondaryStyle)
-        // グリフの幅（48）と間隔（12）だけ字下げして、名前の列に揃える。
-        .padding(.leading, 60)
+        // グリフの幅と間隔（10）だけ字下げして、名前の列に揃える。
+        .padding(.leading, 48 * scale + 10)
     }
 
     /// 「アプリ名 区画名」を「 ・ 」でつないだ要約。何もしない行は除く。
@@ -560,5 +570,17 @@ private struct PickerRow: View {
 
     private var secondaryStyle: Color {
         isSelected ? .white : .secondary
+    }
+}
+
+private extension View {
+    /// 行の余白と選択の塗り。fuda の `rowBackground` と同じ値。
+    func pickerRowBackground(isSelected: Bool) -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isSelected ? Color.accentColor : .clear)
+            )
     }
 }

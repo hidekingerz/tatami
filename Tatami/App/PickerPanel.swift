@@ -9,8 +9,18 @@ import SwiftUI
 /// 戻さないと既存コマンドが `NSApp.isActive` の判定で beep し続けるため。
 @MainActor
 final class PickerPanel: NSPanel {
-    /// メインディスプレイの可視領域の上端から、パネル上端までの割合。
-    private static let topRatio: CGFloat = 1.0 / 5
+    /// 文字サイズが標準のときの大きさ。倍率を掛けた固定サイズで出し、一覧はその中でスクロールする（fuda のパネルと同じ）。
+    static let baseSize = CGSize(width: 560, height: 440)
+
+    /// 文字サイズの倍率を掛けた大きさ。
+    static func size(for textSize: PickerTextSize) -> CGSize {
+        CGSize(width: baseSize.width * textSize.scale, height: baseSize.height * textSize.scale)
+    }
+
+    /// 可視領域 visible の中で、横は中央、縦は中央より可視領域の高さの 1 割上に置く原点（fuda の `positionPanel` と同じ式）。
+    static func origin(for size: CGSize, in visible: CGRect) -> CGPoint {
+        CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2 + visible.height * 0.1)
+    }
 
     private let store: LayoutSetStore
     private let inputSource: any InputSourceSwitching
@@ -23,8 +33,6 @@ final class PickerPanel: NSPanel {
     private let onDismiss: @MainActor () -> Void
     /// 開く前に前面だったアプリ。閉じるときにアクティブへ戻す。
     private var previousApp: NSRunningApplication?
-    /// 表示中のパネル上端の y（NS 座標）。内容に応じて高さが変わっても上端を動かさない。
-    private var anchorTop: CGFloat?
     /// 閉じている途中。orderOut から resignKey 経由で再入しても restore / onDismiss を二重に呼ばない。
     private var isDismissing = false
 
@@ -46,23 +54,23 @@ final class PickerPanel: NSPanel {
         self.onEdit = onEdit
         self.onEditRegion = onEditRegion
         self.onDismiss = onDismiss
+        // fuda のパネルと同じ窓: 信号ボタン付きで、タイトルバーは透明、背景をドラッグして動かせる。
         super.init(
-            contentRect: CGRect(x: 0, y: 0, width: PickerView.width, height: 120),
-            styleMask: [.borderless],
+            contentRect: CGRect(origin: .zero, size: Self.baseSize),
+            styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered,
             defer: true
         )
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isMovableByWindowBackground = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        isMovable = false
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
 
-        // 中身の大きさに合わせてパネルの大きさが変わる（NSHostingView の既定の sizingOptions）。
-        contentView = NSHostingView(
+        // 大きさは show() で文字サイズから決める。中身に合わせて窓を伸び縮みさせない。
+        let hosting = NSHostingView(
             rootView: PickerView(
                 store: store,
                 favorites: favorites,
@@ -75,12 +83,14 @@ final class PickerPanel: NSPanel {
                 onClose: { [weak self] in self?.close() }
             )
         )
+        hosting.sizingOptions = []
+        contentView = hosting
     }
 
-    /// 枠なしパネルは既定で key になれないので、検索欄に入力できるよう許す。
+    /// 検索欄に入力できるよう key になれるようにする（非アクティブ化パネルではないが、明示しておく）。
     override var canBecomeKey: Bool { true }
 
-    /// 出ていれば閉じ、出ていなければメイン画面の中央上寄りに出して key にする。
+    /// 出ていれば閉じ、出ていなければマウスのある画面の中央やや上に出して key にする。
     func toggle() {
         if isVisible {
             close()
@@ -108,29 +118,18 @@ final class PickerPanel: NSPanel {
         close()
     }
 
-    /// 内容に応じて高さが変わっても、上端を固定して下に伸び縮みさせる。
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        var frame = frameRect
-        if let anchorTop {
-            frame.origin.y = anchorTop - frame.height
-        }
-        super.setFrame(frame, display: flag)
-    }
-
     private func show() {
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApp = frontmost == NSRunningApplication.current ? nil : frontmost
         inputSource.enterASCII()
         state.reset()
 
-        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero
-        let top = visible.maxY - visible.height * Self.topRatio
-        anchorTop = top
-        let size = contentView?.fittingSize ?? frame.size
-        setFrame(
-            CGRect(x: visible.midX - PickerView.width / 2, y: top - size.height, width: PickerView.width, height: size.height),
-            display: false
-        )
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        let size = Self.size(for: .current())
+        setContentSize(size)
+        setFrameOrigin(Self.origin(for: frame.size, in: visible))
 
         // activateIgnoringOtherApps は macOS 14 で非推奨（効果なし）なので、協調的アクティブ化を使う。
         NSApp.activate()
@@ -144,7 +143,6 @@ final class PickerPanel: NSPanel {
         // orderOut の途中で resignKey から close が再入しても二重に戻さないよう、先に手放す。
         let previous = previousApp
         previousApp = nil
-        anchorTop = nil
         orderOut(nil)
         inputSource.restore()
         onDismiss()
