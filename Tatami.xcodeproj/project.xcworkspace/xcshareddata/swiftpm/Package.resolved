@@ -1,6 +1,15 @@
 {
-  "originHash" : "69c39523ac0471922b625cc56b8722155cfd2afd660bdd4f5ff67335b5b87714",
+  "originHash" : "fa1c714988a1ce619680df9106d2e33949c919f0af81eb5edf8ba76e924f7628",
   "pins" : [
+    {
+      "identity" : "funpon",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hidekingerz/funpon.git",
+      "state" : {
+        "revision" : "3a73df290268dba5e1920932c130ed7fa4704927",
+        "version" : "0.2.0"
+      }
+    },
     {
       "identity" : "keyboardshortcuts",
       "kind" : "remoteSourceControl",

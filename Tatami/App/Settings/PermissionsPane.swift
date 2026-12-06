@@ -1,4 +1,5 @@
 // Tatami/App/Settings/PermissionsPane.swift
+import Funpon
 import SwiftUI
 
 /// 設定の「権限」タブ。アクセシビリティの許可と、デスクトップの移動に要る Mission Control の前提 3 つの状態を並べる。
@@ -63,7 +64,7 @@ struct PermissionsPane: View {
                 caption("デスクトップの移動を使うときに必要です。")
             }
         }
-        .settingsForm(width: 520)
+        .funponSettingsForm(width: 520)
         .confirmationDialog(
             "Dock を再起動します。デスクトップの並びが変わることがあります。",
             isPresented: $isConfirmingDisable

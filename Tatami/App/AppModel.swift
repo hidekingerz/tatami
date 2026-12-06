@@ -1,5 +1,6 @@
 // Tatami/App/AppModel.swift
 import AppKit
+import Funpon
 import Observation
 import SwiftUI
 
@@ -15,7 +16,7 @@ final class AppModel {
     @ObservationIgnored let settings = CommandSettings()
     /// メニューは store 自身を観測するので、ここでは観測対象にしない。
     @ObservationIgnored let layoutSets = LayoutSetStore()
-    @ObservationIgnored let hud = ResultHUD()
+    @ObservationIgnored let hud = HUD()
     @ObservationIgnored let runner: LayoutSetRunner
     /// 設定画面の「いまの配置を保存」が使う。
     @ObservationIgnored let capture: LayoutCapture
@@ -170,11 +171,12 @@ final class AppModel {
     }
 
     /// 設定画面を開く。route でタブと、そのタブの中で見せるカテゴリやセットを指定する。
-    func openSettings(_ route: SettingsRoute = .pane(.general)) {
-        navigation.receive(route)
+    /// route がなければ前回のタブのまま開く（メニューの「設定…」。fuda と同じ）。
+    func openSettings(_ route: SettingsRoute? = nil) {
+        if let route { navigation.receive(route) }
         let controller = settingsWindow ?? SettingsWindowController(model: self)
         settingsWindow = controller
-        controller.show(route.pane)
+        controller.show(route)
     }
 
     /// ピッカーの ⌘E（セット）。セットタブを開き、set があればそれを展開する。

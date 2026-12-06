@@ -1,4 +1,5 @@
 // Tatami/App/PickerView.swift
+import Funpon
 import KeyboardShortcuts
 import Observation
 import SwiftUI
@@ -71,7 +72,7 @@ final class PickerState {
 }
 
 /// レイアウトセットと区画を選んで適用するピッカーの中身。上にタブと検索欄、中に今のタブの行、下にキーのヒントと件数。
-/// 見た目は fuda のパネルに揃え、文字サイズの設定（`PickerTextSize`）の倍率を全体に掛ける。
+/// 見た目は fuda のパネルに揃え、文字サイズの設定（`TextSize`）の倍率を全体に掛ける。
 ///
 /// キー操作は検索欄がフォーカスを持っていても効くよう、ルートの `.onKeyPress` で受ける
 /// （`NSPanel.keyDown` はフィールドエディタが先に消費するので届かない）。
@@ -87,7 +88,7 @@ struct PickerView: View {
     let onClose: () -> Void
 
     @FocusState private var isSearchFocused: Bool
-    @AppStorage(PickerTextSize.defaultsKey) private var textSize: PickerTextSize = .large
+    @AppStorage(TextSize.pickerDefaultsKey) private var textSize: TextSize = .large
 
     init(
         store: LayoutSetStore,
@@ -142,7 +143,7 @@ struct PickerView: View {
         // 大きさは PickerPanel が文字サイズから決める。中身は窓（タイトルバーの下）いっぱいに広げる。
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial)
-        .environment(\.pickerTextScale, scale)
+        .environment(\.funponTextScale, scale)
         .onKeyPress(.upArrow) {
             moveSelection(by: -1)
             return .handled
@@ -381,7 +382,7 @@ struct PickerView: View {
 /// 検索欄の左に置くセット／区画の切り替え。クリックでも ⇥ でも切り替わる。
 /// フォーカスを取らないので、クリックしても検索欄に入力し続けられる。
 private struct PickerTabSwitcher: View {
-    @Environment(\.pickerTextScale) private var scale
+    @Environment(\.funponTextScale) private var scale
     @Binding var selection: PickerTab
 
     var body: some View {
@@ -414,7 +415,7 @@ private struct PickerTabSwitcher: View {
 
 /// ピッカーの区画の 1 行。グリフ、区画名、割当キー、★。
 private struct RegionRow: View {
-    @Environment(\.pickerTextScale) private var scale
+    @Environment(\.funponTextScale) private var scale
     let action: SnapAction
     let isSelected: Bool
     let isFavorite: Bool
@@ -443,7 +444,7 @@ private struct RegionRow: View {
             .buttonStyle(.borderless)
             .help("お気に入りに追加／解除（⌘D）")
         }
-        .pickerRowBackground(isSelected: isSelected)
+        .funponRowBackground(isSelected: isSelected)
         // 行を 1 つのボタンとして読ませる。★ は名前付きのアクションで操作できるようにする。
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
@@ -474,7 +475,7 @@ private struct RegionRow: View {
 
 /// ピッカーのセットの 1 行。グリフ、名前、要約、デスクトップのバッジ、割当キー。開いていれば下に内訳。
 private struct PickerRow: View {
-    @Environment(\.pickerTextScale) private var scale
+    @Environment(\.funponTextScale) private var scale
     let set: LayoutSet
     let isSelected: Bool
     let isExpanded: Bool
@@ -514,7 +515,7 @@ private struct PickerRow: View {
                 breakdown
             }
         }
-        .pickerRowBackground(isSelected: isSelected)
+        .funponRowBackground(isSelected: isSelected)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -570,17 +571,5 @@ private struct PickerRow: View {
 
     private var secondaryStyle: Color {
         isSelected ? .white : .secondary
-    }
-}
-
-private extension View {
-    /// 行の余白と選択の塗り。fuda の `rowBackground` と同じ値。
-    func pickerRowBackground(isSelected: Bool) -> some View {
-        padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isSelected ? Color.accentColor : .clear)
-            )
     }
 }
