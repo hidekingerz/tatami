@@ -79,6 +79,7 @@ struct CommandRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("ピッカーの先頭に出す")
+                .accessibilityLabel(favorites.contains(command.sequence[0]) ? "お気に入りから外す" : "お気に入りに追加")
             }
 
             RegionGlyph(action: command.sequence[0], isEnabled: isOn)

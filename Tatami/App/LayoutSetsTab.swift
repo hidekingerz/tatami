@@ -297,6 +297,7 @@ struct LayoutRowEditor: View {
                 .buttonStyle(.borderless)
                 .frame(width: LayoutRowColumns.remove)
                 .help("行を削除（⌘Z で元に戻せます）")
+                .accessibilityLabel("行を削除")
             }
             if row.isNoOp {
                 hint("区画もデスクトップも変えないので、この行は何もしません")
