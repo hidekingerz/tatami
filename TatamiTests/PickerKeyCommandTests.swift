@@ -22,6 +22,11 @@ struct PickerKeyCommandTests {
         #expect(resolve("2", .command) == .selectTab(.regions))
     }
 
+    @Test func コントロールで制御文字が届いても上下() {
+        #expect(resolve("\u{10}", .control) == .moveUp)
+        #expect(resolve("\u{0E}", .control) == .moveDown)
+    }
+
     @Test func 大文字でも同じ() {
         #expect(resolve("E", .command) == .edit)
         #expect(resolve("N", .control) == .moveDown)

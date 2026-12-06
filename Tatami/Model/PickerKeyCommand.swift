@@ -14,7 +14,7 @@ enum PickerKeyCommand: Equatable {
     /// それ以外（修飾なし、⇧ や ⌥ が混ざる）は nil で、検索欄の入力などに任せる。
     static func resolve(characters: String, modifiers: EventModifiers) -> PickerKeyCommand? {
         let relevant = modifiers.intersection([.command, .control, .option, .shift])
-        switch (relevant, characters.lowercased()) {
+        switch (relevant, normalized(characters)) {
         case (.control, "p"): return .moveUp
         case (.control, "n"): return .moveDown
         case (.command, "e"): return .edit
@@ -23,6 +23,17 @@ enum PickerKeyCommand: Equatable {
         case (.command, "2"): return .selectTab(.regions)
         default: return nil
         }
+    }
+
+    /// 小文字にそろえる。⌃ 付きのキーは制御文字（⌃N なら U+000E）で届くことがあるので、英小文字に戻す。
+    private static func normalized(_ characters: String) -> String {
+        guard characters.unicodeScalars.count == 1,
+              let scalar = characters.unicodeScalars.first,
+              (0x01...0x1A).contains(scalar.value),
+              let letter = Unicode.Scalar(scalar.value + 0x60) else {
+            return characters.lowercased()
+        }
+        return String(Character(letter))
     }
 }
 
