@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// レイアウトセットの適用結果を画面の中央下に短く出す HUD。
+/// レイアウトセットや区画の適用結果を、マウスのある画面の下寄りに短く出す HUD。見た目と出る場所は fuda の HUD と同じ。
 ///
 /// 前面のアプリを奪わないよう、非アクティブ化パネルで出す。`.canJoinAllSpaces` なので、表示中にデスクトップを
 /// 切り替えてもどの空間（フルスクリーン空間を含む）でも見えたままになる。`.transient` は Mission Control / Exposé に
@@ -11,8 +11,8 @@ import SwiftUI
 final class ResultHUD {
     /// 1 行に収める幅の上限。これを超える文は折り返す。
     private static let maxTextWidth: CGFloat = 520
-    /// 画面の下端（Dock を除いた可視領域）から HUD の下端までの距離。
-    private static let bottomMargin: CGFloat = 120
+    /// 消えるときのフェードの長さ（fuda と同じ）。
+    private static let fadeDuration: TimeInterval = 0.3
 
     private let panel: NSPanel
     /// 中身の SwiftUI。折り返し後の大きさを測るために、ビューではなくコントローラで持つ。
@@ -32,27 +32,32 @@ final class ResultHUD {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
 
-        hosting = NSHostingController(rootView: HUDContent(text: "", onTap: {}))
+        hosting = NSHostingController(rootView: HUDContent(symbolName: "", text: "", onTap: {}))
         hosting.sizingOptions = []
         panel.contentView = hosting.view
     }
 
-    /// 中央下に text を出し、duration 後に消す。duration が nil なら文字数で決める。
+    /// アイコンと text を出し、duration 後にフェードして消す。duration が nil なら文字数で決める。
     /// 前の表示が残っていればその消去タイマーを cancel してから出す。クリックで即閉じる。
-    func show(_ text: String, duration: Duration? = nil) {
-        present(text, ignoresMouse: false)
+    func show(_ text: String, symbolName: String, duration: Duration? = nil) {
+        present(text, symbolName: symbolName, ignoresMouse: false)
         let duration = duration ?? Self.duration(for: text)
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
-            self?.hide()
+            self?.fadeOut()
         }
     }
 
     /// 消えないまま出す（「適用中…」用）。次の show で置き換わる。
     /// 適用中は合成マウス操作の掴む点に HUD が重なっても困らないよう、マウスを素通しする。
-    func showPersistent(_ text: String) {
-        present(text, ignoresMouse: true)
+    func showPersistent(_ text: String, symbolName: String) {
+        present(text, symbolName: symbolName, ignoresMouse: true)
+    }
+
+    /// 可視領域 visible の中で、横は中央、下端は可視領域の高さの 2 割の位置（fuda の HUD と同じ）。
+    static func origin(for size: CGSize, in visible: CGRect) -> CGPoint {
+        CGPoint(x: visible.midX - size.width / 2, y: visible.minY + visible.height * 0.2)
     }
 
     /// 40 字まで 2 秒、以後 20 字ごとに 0.5 秒足し、上限 4 秒。
@@ -61,19 +66,22 @@ final class ResultHUD {
         return .milliseconds(min(2000 + 500 * extraSteps, 4000))
     }
 
-    private func present(_ text: String, ignoresMouse: Bool) {
+    private func present(_ text: String, symbolName: String, ignoresMouse: Bool) {
         hideTask?.cancel()
         hideTask = nil
 
-        hosting.rootView = HUDContent(text: text) { [weak self] in self?.hide() }
+        hosting.rootView = HUDContent(symbolName: symbolName, text: text) { [weak self] in self?.hide() }
         panel.ignoresMouseEvents = ignoresMouse
 
         let size = hosting.sizeThatFits(
             in: CGSize(width: Self.maxTextWidth + HUDContent.horizontalPadding * 2, height: .greatestFiniteMagnitude)
         )
-        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero
-        let origin = CGPoint(x: visible.midX - size.width / 2, y: visible.minY + Self.bottomMargin)
-        panel.setFrame(CGRect(origin: origin, size: size), display: true)
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        panel.setFrame(CGRect(origin: Self.origin(for: size, in: visible), size: size), display: true)
+        // フェードの途中で次を出したときも、すぐ見えるようにする。
+        panel.alphaValue = 1
         panel.orderFrontRegardless()
     }
 
@@ -82,24 +90,42 @@ final class ResultHUD {
         hideTask = nil
         panel.orderOut(nil)
     }
+
+    /// 0.3 秒かけて透明にしてから隠す。途中で次の表示が来たら（不透明に戻っていたら）隠さない。
+    private func fadeOut() {
+        hideTask = nil
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.fadeDuration
+            panel.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.panel.alphaValue == 0 else { return }
+                self.panel.orderOut(nil)
+            }
+        }
+    }
 }
 
-/// HUD の中身。角丸の素材の上に文言を置き、タップで閉じる。
+/// HUD の中身。角丸の素材の上にアイコンと文言を置き、タップで閉じる。fuda の `HUDView` と同じ寸法。
 private struct HUDContent: View {
-    static let horizontalPadding: CGFloat = 16
+    static let horizontalPadding: CGFloat = 22
 
+    let symbolName: String
     let text: String
     let onTap: () -> Void
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 14, weight: .medium))
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Self.horizontalPadding)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
-            .onTapGesture(perform: onTap)
+        HStack(spacing: 10) {
+            Image(systemName: symbolName)
+                .font(.system(size: 22))
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Self.horizontalPadding)
+        .padding(.vertical, 16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .onTapGesture(perform: onTap)
     }
 }
