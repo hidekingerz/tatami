@@ -24,8 +24,9 @@ struct LayoutRunResult: Sendable {
     }
 
     /// HUD のアイコン（SF Symbol）。全件配置はチェック、一部だけは注意、1 件も配置できなければバツ。
+    /// デスクトップの移動を飛ばしたときは、全件配置でも注意にする（文言の「飛ばしました」と揃える）。
     var symbolName: String {
-        if rowCount > 0 && placed.count == rowCount { return "checkmark.circle" }
+        if rowCount > 0 && placed.count == rowCount { return skippedDesktopMoves ? "exclamationmark.triangle" : "checkmark.circle" }
         return placed.isEmpty ? "xmark.circle" : "exclamationmark.triangle"
     }
 

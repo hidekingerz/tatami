@@ -13,6 +13,11 @@ final class PickerPanel: FloatingPanel {
     /// 文字サイズが標準のときの大きさ。倍率を掛けた固定サイズで出し、一覧はその中でスクロールする（fuda のパネルと同じ）。
     static let baseSize = CGSize(width: 560, height: 440)
 
+    /// 保存した文字サイズの倍率を掛けた大きさ。
+    static func currentSize(_ defaults: UserDefaults = .standard) -> CGSize {
+        size(base: baseSize, scale: TextSize.current(key: TextSize.pickerDefaultsKey, defaults: defaults).scale)
+    }
+
     private let store: LayoutSetStore
     private let inputSource: any InputSourceSwitching
     private let state = PickerState()
@@ -100,7 +105,7 @@ final class PickerPanel: FloatingPanel {
         inputSource.enterASCII()
         state.reset()
 
-        place(size: Self.size(base: Self.baseSize, scale: TextSize.current(key: TextSize.pickerDefaultsKey).scale))
+        place(size: Self.currentSize())
 
         // activateIgnoringOtherApps は macOS 14 で非推奨（効果なし）なので、協調的アクティブ化を使う。
         NSApp.activate()

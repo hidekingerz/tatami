@@ -51,7 +51,13 @@ final class AppModel {
             windowService: windowService,
             screens: screens,
             permission: permission,
-            onFailure: { _ in NSSound.beep() }
+            onFailure: { failure in
+                NSSound.beep()
+                // ショートカットでも、権限がないことはビープだけでは分からないので HUD で知らせる。
+                if failure == .notTrusted {
+                    hud.show(failure.hudMessage, symbolName: "xmark.circle")
+                }
+            }
         )
         self.engine = engine
         self.dockPreferences = dockPreferences
@@ -112,9 +118,15 @@ final class AppModel {
     func apply(_ set: LayoutSet) {
         closePicker()
         let runner = self.runner
+        let hud = self.hud
+        let permission = self.permission
         Task {
             if await !runner.apply(set) {
                 NSSound.beep()
+                // 権限がないときは、ビープだけでは理由が分からないので HUD でも知らせる。
+                if !permission.isTrusted {
+                    hud.show(SnapFailure.notTrusted.hudMessage, symbolName: "xmark.circle")
+                }
             }
         }
     }
@@ -157,11 +169,9 @@ final class AppModel {
         }
         let failure = engine.applyToRememberedWindow(action)
         closePicker()
-        switch failure {
-        case nil: break
-        case .noTargetWindow: hud.show("対象のウィンドウがありません", symbolName: "xmark.circle")
-        case .notTrusted: break
-        default: hud.show("ウィンドウを動かせませんでした", symbolName: "xmark.circle")
+        // 権限がないときの HUD は engine の onFailure が出す。
+        if let failure, failure != .notTrusted {
+            hud.show(failure.hudMessage, symbolName: "xmark.circle")
         }
     }
 
