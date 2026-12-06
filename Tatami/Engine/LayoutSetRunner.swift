@@ -17,10 +17,21 @@ struct LayoutRunResult: Sendable {
     /// 自動並べ替えがオンでデスクトップ移動を飛ばした。
     let skippedDesktopMoves: Bool
 
+    /// 結果に出てくる行の数（同じ行は 1 回だけ数える）。
+    private var rowCount: Int {
+        var seen = Set<UUID>()
+        return (placed + skipped.map(\.row) + failed.map(\.row)).filter { seen.insert($0.id).inserted }.count
+    }
+
+    /// HUD のアイコン（SF Symbol）。全件配置はチェック、一部だけは注意、1 件も配置できなければバツ。
+    var symbolName: String {
+        if rowCount > 0 && placed.count == rowCount { return "checkmark.circle" }
+        return placed.isEmpty ? "xmark.circle" : "exclamationmark.triangle"
+    }
+
     /// HUD の文言（§2.5）。
     var summary: String {
-        var seen = Set<UUID>()
-        let rowCount = (placed + skipped.map(\.row) + failed.map(\.row)).filter { seen.insert($0.id).inserted }.count
+        let rowCount = rowCount
         guard rowCount > 0 else { return "\(set.name): 配置する行がありません" }
 
         let count = placed.count == rowCount ? "\(rowCount) 件を配置" : "\(rowCount) 件中 \(placed.count) 件を配置"

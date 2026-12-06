@@ -66,11 +66,11 @@ final class AppModel {
             ),
             dockPreferences: dockPreferences,
             permission: permission,
-            onStarted: { set in hud.showPersistent("\(set.name) を適用中…") },
+            onStarted: { set in hud.showPersistent("\(set.name) を適用中…", symbolName: "arrow.triangle.2.circlepath") },
             onFinished: { result in
                 // セットが窓を動かしたので、直前のスナップの記憶はもう当てにならない。
                 engine.clearMemory()
-                hud.show(result.summary)
+                hud.show(result.summary, symbolName: result.symbolName)
             }
         )
         isTrusted = permission.isTrusted
@@ -159,9 +159,9 @@ final class AppModel {
         closePicker()
         switch failure {
         case nil: break
-        case .noTargetWindow: hud.show("対象のウィンドウがありません")
+        case .noTargetWindow: hud.show("対象のウィンドウがありません", symbolName: "xmark.circle")
         case .notTrusted: break
-        default: hud.show("ウィンドウを動かせませんでした")
+        default: hud.show("ウィンドウを動かせませんでした", symbolName: "xmark.circle")
         }
     }
 
