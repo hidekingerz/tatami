@@ -35,7 +35,7 @@ final class AppModel {
     /// スナップ時の判定は SnapEngine が毎回 OS に問い合わせるので、この値には依存しない。
     private(set) var isTrusted: Bool
 
-    /// 設定画面で選ばれているタブ。ピッカーの ⌘⏎ が「セット」タブと開くセットを指定する。
+    /// 設定画面で選ばれているタブ。ピッカーの ⌘E が「セット」タブと開くセットを指定する。
     var settingsTab: SettingsTab = .commands(.halves)
 
     init() {
@@ -176,7 +176,7 @@ final class AppModel {
         presentSettings()
     }
 
-    /// 設定画面のカテゴリのタブを開く。ピッカーの区画の ⌘⏎ から使う。
+    /// 設定画面のカテゴリのタブを開く。ピッカーの区画の ⌘E から使う。
     private func openSettings(for category: SnapCommand.Category) {
         settingsTab = .commands(category)
         presentSettings()

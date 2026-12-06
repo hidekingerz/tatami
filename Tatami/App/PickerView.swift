@@ -162,13 +162,8 @@ struct PickerView: View {
             state.expandedID = nil
             return .handled
         }
-        .onKeyPress(.return, phases: .down) { press in
-            submit(edit: press.modifiers.contains(.command))
-            return .handled
-        }
-        .onKeyPress(characters: CharacterSet(charactersIn: "dD"), phases: .down) { press in
-            guard press.modifiers.contains(.command), let region = selected?.region else { return .ignored }
-            toggleFavorite(region)
+        .onKeyPress(.return, phases: .down) { _ in
+            submit(edit: false)
             return .handled
         }
         // ⇥ と ⇧⇥ でタブを切り替える（⇧⇥ は backtab 文字 U+0019 で届く）。
@@ -176,9 +171,12 @@ struct PickerView: View {
             state.toggleTab()
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "12"), phases: .down) { press in
-            guard press.modifiers.contains(.command) else { return .ignored }
-            state.tab = press.characters == "1" ? .sets : .regions
+        // ⌘E・⌘D・⌘1・⌘2・⌃P・⌃N。fuda のパネルと同じキー。修飾なしの文字は検索欄へ流す。
+        .onKeyPress(phases: .down) { press in
+            guard let command = PickerKeyCommand.resolve(characters: press.characters, modifiers: press.modifiers) else {
+                return .ignored
+            }
+            perform(command)
             return .handled
         }
         .onKeyPress(.escape) {
@@ -311,8 +309,8 @@ struct PickerView: View {
 
     private var hints: some View {
         Text(state.tab == .sets
-            ? "⏎ 適用  ↑↓ 選択  →← 内訳  ⌘⏎ 編集  ⇥ 区画へ  esc 閉じる"
-            : "⏎ 適用  ↑↓ 選択  ⌘D お気に入り  ⌘⏎ 編集  ⇥ セットへ  esc 閉じる")
+            ? "⏎ 適用  ↑↓ 選択  →← 内訳  ⌘E 編集  ⇥ 区画へ  esc 閉じる"
+            : "⏎ 適用  ↑↓ 選択  ⌘D お気に入り  ⌘E 編集  ⇥ セットへ  esc 閉じる")
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -320,20 +318,31 @@ struct PickerView: View {
             .padding(.vertical, 8)
     }
 
-    /// 選択を動かす。端で止まり、循環しない。
+    private func perform(_ command: PickerKeyCommand) {
+        switch command {
+        case .moveUp: moveSelection(by: -1)
+        case .moveDown: moveSelection(by: 1)
+        case .edit: submit(edit: true)
+        case .toggleFavorite:
+            if let region = selected?.region { toggleFavorite(region) }
+        case .selectTab(let tab): state.tab = tab
+        }
+    }
+
     /// ★ を付け外しし、並びが変わるので選択を同じ区画の新しい位置に移す。
     private func toggleFavorite(_ region: SnapAction) {
         favorites.toggle(region)
         state.selectedIndex = items.firstIndex(of: .region(region)) ?? state.selectedIndex
     }
 
+    /// 選択を動かす。端で止まり、循環しない。
     private func moveSelection(by delta: Int) {
         let count = items.count
         guard count > 0 else { return }
         state.selectedIndex = min(max(state.selectedIndex + delta, 0), count - 1)
     }
 
-    /// ⏎ は選択中の行を適用し、⌘⏎ は設定で編集する。区画の編集はその区画のコマンドのカテゴリのタブを開く。
+    /// ⏎ は選択中の行を適用し、⌘E は設定で編集する。区画の編集はその区画のカテゴリを開く。
     private func submit(edit: Bool) {
         guard let selected else { return }
         switch selected {
@@ -345,7 +354,7 @@ struct PickerView: View {
             }
         case .region(let action):
             if edit {
-                onEditRegion(action.singleCommand?.category ?? .halves)
+                onEditRegion(action.editCategory)
             } else {
                 onApplyRegion(action)
             }

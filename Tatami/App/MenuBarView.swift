@@ -18,7 +18,7 @@ struct MenuBarView: View {
             model.openPicker()
         }
         .onAppear {
-            // ピッカーの ⌘⏎ から設定画面を開けるよう、シーン内でしか得られないアクションを預ける。
+            // ピッカーの ⌘E から設定画面を開けるよう、シーン内でしか得られないアクションを預ける。
             model.openSettingsAction = openSettings
         }
         if !model.layoutSets.sets.isEmpty {

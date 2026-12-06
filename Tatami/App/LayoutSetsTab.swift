@@ -138,7 +138,7 @@ struct LayoutSetsTab: View {
         .onChange(of: scenePhase) {
             refreshWarnings()
         }
-        // 設定画面が開いたままピッカーの ⌘⏎ で別のセットを指定された場合も展開する。
+        // 設定画面が開いたままピッカーの ⌘E で別のセットを指定された場合も展開する。
         .onChange(of: model.settingsTab) {
             expandSelectedSet()
         }
