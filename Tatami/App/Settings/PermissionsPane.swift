@@ -97,7 +97,7 @@ struct PermissionsPane: View {
             HStack {
                 Image(systemName: "minus.circle")
                     .foregroundStyle(.secondary)
-                Text("「デスクトップ N へ切り替え」のショートカット: デスクトップを使うセットはありません")
+                Text("「デスクトップ N へ切り替え」のショートカット: 使うセットがないので不要")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
