@@ -1,5 +1,6 @@
 // Tatami/App/AppModel.swift
 import AppKit
+import Funpon
 import Observation
 import SwiftUI
 
@@ -15,7 +16,7 @@ final class AppModel {
     @ObservationIgnored let settings = CommandSettings()
     /// メニューは store 自身を観測するので、ここでは観測対象にしない。
     @ObservationIgnored let layoutSets = LayoutSetStore()
-    @ObservationIgnored let hud = ResultHUD()
+    @ObservationIgnored let hud = HUD()
     @ObservationIgnored let runner: LayoutSetRunner
     /// 設定画面の「いまの配置を保存」が使う。
     @ObservationIgnored let capture: LayoutCapture
