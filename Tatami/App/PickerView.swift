@@ -211,20 +211,22 @@ struct PickerView: View {
 
     /// 今のタブで見つからなくても、もう一方にあることを知らせる。クリックか ⇥ で切り替える。
     private var otherTabHint: some View {
-        Button {
+        // 今のタブが 0 件のときは、これが唯一の手がかりなので目立たせる。
+        let isOnlyLead = items.isEmpty
+        return Button {
             state.toggleTab()
         } label: {
             HStack(spacing: 6) {
-                Text("\(state.tab.other.label)\(items.isEmpty ? "に" : "にも") \(otherTabMatchCount) 件あります")
+                Text("\(state.tab.other.label)\(isOnlyLead ? "に" : "にも") \(otherTabMatchCount) 件あります")
+                    .foregroundStyle(isOnlyLead ? .primary : .secondary)
                 Text("⇥ 切り替え")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(isOnlyLead ? .secondary : .tertiary)
                 Spacer()
             }
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: isOnlyLead ? .medium : .regular))
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
-            .background(Color.accentColor.opacity(0.08))
+            .background(Color.accentColor.opacity(isOnlyLead ? 0.2 : 0.08))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -277,9 +279,11 @@ struct PickerView: View {
     private func row(for item: PickerItem, isSelected: Bool) -> some View {
         switch item {
         case .set(let set):
-            PickerRow(set: set, isSelected: isSelected, isExpanded: set.id == state.expandedID)
+            PickerRow(set: set, isSelected: isSelected, isExpanded: set.id == state.expandedID, keyLabel: keyLabel(for: set))
                 .contentShape(Rectangle())
                 .onTapGesture { onApply(set) }
+                .accessibilityAction { onApply(set) }
+                .accessibilityAction(named: "編集") { onEdit(set) }
         case .region(let action):
             RegionRow(
                 action: action,
@@ -290,6 +294,7 @@ struct PickerView: View {
             )
             .contentShape(Rectangle())
             .onTapGesture { onApplyRegion(action) }
+            .accessibilityAction { onApplyRegion(action) }
         }
     }
 
@@ -299,10 +304,15 @@ struct PickerView: View {
         return KeyboardShortcuts.getShortcut(for: command.shortcutName)?.description
     }
 
+    /// セットに割り当てたキーの表記。未割当なら nil で、何も出さない。
+    private func keyLabel(for set: LayoutSet) -> String? {
+        KeyboardShortcuts.getShortcut(for: set.shortcutName)?.description
+    }
+
     private var hints: some View {
         Text(state.tab == .sets
             ? "⏎ 適用  ↑↓ 選択  →← 内訳  ⌘⏎ 編集  ⇥ 区画へ  esc 閉じる"
-            : "⏎ 適用  ↑↓ 選択  ⌘D ★  ⌘⏎ 編集  ⇥ セットへ  esc 閉じる")
+            : "⏎ 適用  ↑↓ 選択  ⌘D お気に入り  ⌘⏎ 編集  ⇥ セットへ  esc 閉じる")
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -358,8 +368,8 @@ private struct PickerTabSwitcher: View {
                     Text(tab.label)
                         .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(
                             RoundedRectangle(cornerRadius: 5)
                                 .fill(isSelected ? Color.accentColor : Color.clear)
@@ -394,15 +404,7 @@ private struct RegionRow: View {
                 .foregroundStyle(primaryStyle)
             Spacer(minLength: 8)
             if let keyLabel {
-                Text(keyLabel)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(secondaryStyle)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.08))
-                    )
+                KeyChip(label: keyLabel, isSelected: isSelected)
             }
             Button {
                 onToggleFavorite()
@@ -411,7 +413,7 @@ private struct RegionRow: View {
                     .foregroundStyle(starStyle)
             }
             .buttonStyle(.borderless)
-            .help("★ を付ける／外す")
+            .help("お気に入りに追加／解除（⌘D）")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -419,6 +421,17 @@ private struct RegionRow: View {
             RoundedRectangle(cornerRadius: 8)
                 .fill(isSelected ? Color.accentColor : Color.clear)
         )
+        // 行を 1 つのボタンとして読ませる。★ は名前付きのアクションで操作できるようにする。
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: isFavorite ? "お気に入りから外す" : "お気に入りに追加", onToggleFavorite)
+    }
+
+    private var accessibilityText: String {
+        [action.title, isFavorite ? "お気に入り" : nil, keyLabel.map { "キー \($0)" }]
+            .compactMap { $0 }
+            .joined(separator: "、")
     }
 
     private var primaryStyle: Color {
@@ -426,7 +439,7 @@ private struct RegionRow: View {
     }
 
     private var secondaryStyle: Color {
-        isSelected ? .white.opacity(0.85) : .secondary
+        isSelected ? .white : .secondary
     }
 
     /// 付いている ★ はアクセント色で目立たせる。選択中は背景がアクセント色なので白にする。
@@ -441,6 +454,8 @@ private struct PickerRow: View {
     let set: LayoutSet
     let isSelected: Bool
     let isExpanded: Bool
+    /// 割当キーの表記。未割当なら nil で、チップを出さない。
+    let keyLabel: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -467,15 +482,9 @@ private struct PickerRow: View {
                         .padding(.vertical, 2)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(secondaryStyle, lineWidth: 1))
                 }
-                Text(keyLabel)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(secondaryStyle)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.08))
-                    )
+                if let keyLabel {
+                    KeyChip(label: keyLabel, isSelected: isSelected)
+                }
             }
             if isExpanded {
                 breakdown
@@ -487,6 +496,17 @@ private struct PickerRow: View {
             RoundedRectangle(cornerRadius: 8)
                 .fill(isSelected ? Color.accentColor : Color.clear)
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var accessibilityText: String {
+        var parts = [self.set.name]
+        if !summary.isEmpty { parts.append(summary) }
+        parts += desktops.map { "デスクトップ \($0)" }
+        if let keyLabel { parts.append("キー \(keyLabel)") }
+        return parts.joined(separator: "、")
     }
 
     /// 内訳。行ごとに「アプリ名 / 区画名 / デスクトップ N」。ここではウィンドウとの照合はしない。
@@ -525,15 +545,11 @@ private struct PickerRow: View {
         Array(Set(set.rows.compactMap(\.desktop))).sorted()
     }
 
-    private var keyLabel: String {
-        KeyboardShortcuts.getShortcut(for: set.shortcutName)?.description ?? "未割当"
-    }
-
     private var primaryStyle: Color {
         isSelected ? .white : .primary
     }
 
     private var secondaryStyle: Color {
-        isSelected ? .white.opacity(0.85) : .secondary
+        isSelected ? .white : .secondary
     }
 }

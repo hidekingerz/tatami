@@ -110,7 +110,8 @@ enum ShortcutRegistrar {
 
 extension ShortcutRegistrar {
     /// ピッカーと各セットのハンドラを登録し、store.onChange で追加・削除に追従する。
-    /// 削除されたセットはハンドラを外し、記録されたキーも消す（同じ id が戻ることはないので残しても使われない）。
+    /// 削除されたセットはハンドラを外し、記録されたキーも消す。削除を取り消して同じ id が戻ったときは、
+    /// ここでハンドラを付け直し、キーは取り消した側（LayoutSetEditor）が記録し直す。
     /// isBusy のときはどのハンドラも beep して何もしない（適用中にピッカーで tatami が前面に来ると合成マウス操作を邪魔する）。
     static func registerLayoutSets(
         store: LayoutSetStore, isBusy: @escaping @MainActor () -> Bool,

@@ -12,6 +12,8 @@ struct RegionGlyph: View {
     private var size = CGSize(width: 24, height: 15)
     /// 塗りつぶした選択行の上に置くときは、アクセント色ではなく白で描く。
     private var isHighlighted = false
+    /// 複数の区画を半透明で重ねるか。重ならない区画だけを描くとき（タブのアイコン）は不透明にする。
+    private var isTranslucent = true
 
     init(action: SnapAction, isEnabled: Bool = true) {
         self.init(actions: [action], isEnabled: isEnabled)
@@ -33,6 +35,13 @@ struct RegionGlyph: View {
     func highlighted(_ isHighlighted: Bool) -> RegionGlyph {
         var copy = self
         copy.isHighlighted = isHighlighted
+        return copy
+    }
+
+    /// 区画を半透明にせず描く図を返す。
+    func opaque() -> RegionGlyph {
+        var copy = self
+        copy.isTranslucent = false
         return copy
     }
 
@@ -59,7 +68,7 @@ struct RegionGlyph: View {
             context.stroke(Path(roundedRect: screen, cornerRadius: 2), with: .color(strokeColor), lineWidth: 1)
 
             // 重なる区画も見分けられるよう、複数のときは半透明で重ねる。
-            let opacity = actions.count > 1 ? 0.7 : 1
+            let opacity = isTranslucent && actions.count > 1 ? 0.7 : 1
             for action in actions {
                 let region = Self.normalizedRegion(for: action)
                 // NS 座標は下が原点なので、描画時に上下を反転する。
@@ -96,13 +105,24 @@ extension RegionGlyph {
         if let cached = tabImages[category] {
             return cached
         }
-        let action = category.commands[0].sequence[0]
-        let renderer = ImageRenderer(content: RegionGlyph(action: action))
+        let image = templateImage(of: RegionGlyph(action: category.commands[0].sequence[0]))
+        tabImages[category] = image
+        return image
+    }
+
+    /// 「セット」タブのアイコン。複数の窓を並べたセットらしく、左半分と右の上下 1/4 を重ねずに描く。
+    @MainActor
+    static let layoutSetsTabImage: NSImage = templateImage(
+        of: RegionGlyph(actions: [.leftHalf, .topRightQuarter, .bottomRightQuarter]).opaque()
+    )
+
+    @MainActor
+    private static func templateImage(of glyph: RegionGlyph) -> NSImage {
+        let renderer = ImageRenderer(content: glyph)
         // ディスプレイ間の移動で解像度が変わっても十分な固定 2 倍。
         renderer.scale = 2
         let image = renderer.nsImage ?? NSImage(size: NSSize(width: 24, height: 15))
         image.isTemplate = true
-        tabImages[category] = image
         return image
     }
 }

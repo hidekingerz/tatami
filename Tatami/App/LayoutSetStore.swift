@@ -50,6 +50,12 @@ final class LayoutSetStore {
         commit()
     }
 
+    /// index の位置に set を差し込む。末尾より後ろなら末尾に足す。削除の取り消しで元の位置に戻すために使う。
+    func insert(_ set: LayoutSet, at index: Int) {
+        sets.insert(set, at: min(max(index, 0), sets.count))
+        commit()
+    }
+
     /// id が一致する要素を置き換える。なければ何もしない。
     func update(_ set: LayoutSet) {
         guard let index = sets.firstIndex(where: { $0.id == set.id }) else { return }
