@@ -72,9 +72,9 @@ final class AppModel {
             ),
             dockPreferences: dockPreferences,
             permission: permission,
-            onStarted: { set in hud.showPersistent("\(set.name) を適用中…", symbolName: "arrow.triangle.2.circlepath") },
+            onStarted: { set in hud.showProgress("\(set.name) を適用中…") },
             // 何行目かと、デスクトップを移すならマウスに触らないことを知らせる。
-            onProgress: { progress in hud.showPersistent(progress.message, symbolName: "arrow.triangle.2.circlepath") },
+            onProgress: { progress in hud.showProgress(progress.message) },
             onFinished: { result in
                 // セットが窓を動かしたので、直前のスナップの記憶はもう当てにならない。
                 engine.clearMemory()

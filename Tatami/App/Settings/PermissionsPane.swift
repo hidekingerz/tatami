@@ -38,7 +38,7 @@ struct PermissionsPane: View {
                         Button("システム設定を開く") { model.permission.openSystemSettings() }
                     }
                 }
-                caption("ウィンドウを動かすのに必要です。")
+                caption("ウィンドウを動かすのに必要です")
             }
             Section("Mission Control") {
                 HStack(alignment: .top) {
@@ -62,7 +62,7 @@ struct PermissionsPane: View {
                     }
                 }
                 desktopShortcutRow
-                caption("デスクトップの移動を使うときに必要です。")
+                caption("デスクトップの移動を使うときに必要です")
             }
         }
         .funponSettingsForm(width: 520)

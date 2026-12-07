@@ -11,7 +11,7 @@ struct GeneralPane: View {
         Form {
             Section("ピッカー") {
                 KeyboardShortcuts.Recorder("ピッカーを開く:", name: ShortcutRegistrar.pickerName)
-                Text("開いたあとは ⇥ でセットと区画を切り替えられます。")
+                Text("開いたあとは ⇥ でセットと区画を切り替えられます")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -76,7 +76,7 @@ final class PickerState {
 
     /// 区画のタブで、どのウィンドウに効くかを先に知らせる文言。
     static func regionTargetMessage(appName: String?) -> String {
-        guard let appName else { return "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください" }
+        guard let appName else { return "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください。" }
         return "\(appName) のウィンドウを動かします"
     }
 
@@ -274,22 +274,13 @@ struct PickerView: View {
     private var content: some View {
         if items.isEmpty {
             if state.tab == .sets, store.sets.isEmpty {
-                message("セットはまだありません。⌘E で設定を開いて作れます")
+                EmptyState(symbolName: "rectangle.split.2x1", message: "セットはまだありません。⌘E で設定を開いて作れます。")
             } else {
-                message("一致する項目はありません")
+                EmptyState.noMatches
             }
         } else {
             list
         }
-    }
-
-    private func message(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 13 * scale))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var list: some View {

@@ -28,7 +28,7 @@ struct ShortcutsPane: View {
                     .id(category)
                 }
                 Section {
-                    Text("オフのコマンドはキーを登録しないので、他のアプリの同じキーを奪いません。")
+                    Text("オフのコマンドはキーを登録しないので、他のアプリの同じキーを奪いません")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
