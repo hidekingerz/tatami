@@ -16,6 +16,8 @@ struct LayoutRunResult: Sendable {
     let failed: [FailedRow]
     /// 自動並べ替えがオンでデスクトップ移動を飛ばした。
     let skippedDesktopMoves: Bool
+    /// esc で中止したため運ばなかった行。
+    var cancelled: [LayoutRow] = []
 
     /// 結果に出てくる行の数（同じ行は 1 回だけ数える）。
     private var rowCount: Int {
@@ -26,6 +28,7 @@ struct LayoutRunResult: Sendable {
     /// HUD のアイコン（SF Symbol）。全件配置はチェック、一部だけは注意、1 件も配置できなければバツ。
     /// デスクトップの移動を飛ばしたときは、全件配置でも注意にする（文言の「飛ばしました」と揃える）。
     var symbolName: String {
+        if !cancelled.isEmpty { return placed.isEmpty ? "xmark.circle" : "exclamationmark.triangle" }
         if rowCount > 0 && placed.count == rowCount { return skippedDesktopMoves ? "exclamationmark.triangle" : "checkmark.circle" }
         return placed.isEmpty ? "xmark.circle" : "exclamationmark.triangle"
     }
@@ -33,10 +36,14 @@ struct LayoutRunResult: Sendable {
     /// HUD の文言（§2.5）。
     var summary: String {
         let rowCount = rowCount
-        guard rowCount > 0 else { return "\(set.name): 配置する行がありません" }
-
-        let count = placed.count == rowCount ? "\(rowCount) 件を配置" : "\(rowCount) 件中 \(placed.count) 件を配置"
-        var parts = ["\(set.name): \(count)"]
+        var parts: [String]
+        if !cancelled.isEmpty {
+            parts = ["\(set.name) の適用を中止しました（\(placed.count) 件を配置済み）"]
+        } else {
+            guard rowCount > 0 else { return "\(set.name): 配置する行がありません" }
+            let count = placed.count == rowCount ? "\(rowCount) 件を配置" : "\(rowCount) 件中 \(placed.count) 件を配置"
+            parts = ["\(set.name): \(count)"]
+        }
         // 理由は行の順に並べる。1 行は skipped か failed のどちらか一方にしか入らない。
         for row in set.rows {
             if let failure = failed.first(where: { $0.row.id == row.id }) {
@@ -92,6 +99,10 @@ struct LayoutRunProgress: Equatable {
         if movesDesktops {
             text += " ・ マウスを動かさずにお待ちください"
         }
+        // 行と行の間でしか止めないので、次の行がないなら案内しない。
+        if total > 1 {
+            text += " ・ esc で中止"
+        }
         return text
     }
 }
@@ -106,6 +117,8 @@ final class LayoutSetRunner {
     private static let pollInterval: Duration = .milliseconds(20)
 
     private(set) var isRunning = false
+    /// esc で中止を頼まれた。次の行へ進む前に見る。
+    private var cancelRequested = false
 
     private let enumerator: any WindowEnumerating
     private let windowService: any WindowService
@@ -145,6 +158,12 @@ final class LayoutSetRunner {
         self.onFinished = onFinished
     }
 
+    /// 適用中なら、いま運んでいる行を終えたところで止める。合成したマウス操作の途中では止めない
+    /// （掴んだ窓やデスクトップ切替のキーを中途半端に残さないため）。適用中でなければ何もしない。
+    func cancel() {
+        if isRunning { cancelRequested = true }
+    }
+
     /// 実行中・権限なしなら何もせず false。権限なしのときは requestAccess を呼ぶ。
     @discardableResult
     func apply(_ set: LayoutSet) async -> Bool {
@@ -154,7 +173,11 @@ final class LayoutSetRunner {
             return false
         }
         isRunning = true
-        defer { isRunning = false }
+        cancelRequested = false
+        defer {
+            isRunning = false
+            cancelRequested = false
+        }
         onStarted(set)
 
         let skipMoves = dockPreferences.rearrangesSpacesAutomatically
@@ -176,6 +199,7 @@ final class LayoutSetRunner {
 
         var placed: [LayoutRow] = []
         var failed: [FailedRow] = []
+        var cancelled: [LayoutRow] = []
 
         let movesDesktops = !skipMoves && plan.steps.contains { $0.row.desktop != nil }
         func report(_ done: Int) {
@@ -184,6 +208,10 @@ final class LayoutSetRunner {
         report(0)
 
         for (index, step) in plan.steps.enumerated() {
+            if cancelRequested {
+                cancelled = plan.steps[index...].map(\.row)
+                break
+            }
             defer { report(index + 1) }
             let row = step.row
             let window = step.window.handle
@@ -237,7 +265,7 @@ final class LayoutSetRunner {
         let movedAnyDesktop = plan.steps.contains { $0.row.desktop != nil }
         onFinished(LayoutRunResult(
             set: set, placed: placed, skipped: plan.skipped, failed: failed,
-            skippedDesktopMoves: skipMoves && movedAnyDesktop
+            skippedDesktopMoves: skipMoves && movedAnyDesktop, cancelled: cancelled
         ))
         return true
     }

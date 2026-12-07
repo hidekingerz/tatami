@@ -219,6 +219,41 @@ struct LayoutSetRunnerTests {
         #expect(progress.allSatisfy { !$0.movesDesktops })
     }
 
+    @Test func 途中で中止したら残りの行は運ばず中止を知らせる() async {
+        enumerator.windowsByBundle = ["line": [Self.line], "discord": [Self.discord]]
+        allOnScreen()
+        var results: [LayoutRunResult] = []
+        var runner: LayoutSetRunner?
+        // 1 行目を運び終えたところで esc が押された想定。
+        runner = makeRunner(rearranges: true,
+                            onProgress: { if $0.done == 1 { runner?.cancel() } },
+                            onFinished: { results.append($0) })
+        _ = await runner?.apply(set)
+        #expect(windows.setFrameCalls.count == 1)                 // Discord は配置しない
+        #expect(results[0].placed == [set.rows[0]])
+        #expect(results[0].cancelled == [set.rows[1]])
+        #expect(results[0].symbolName == "exclamationmark.triangle")
+        #expect(results[0].summary.hasPrefix("連絡 の適用を中止しました（1 件を配置済み）"))
+    }
+
+    @Test func 中止は次の適用に持ち越さない() async {
+        enumerator.windowsByBundle = ["line": [Self.line], "discord": [Self.discord]]
+        allOnScreen()
+        var results: [LayoutRunResult] = []
+        let runner = makeRunner(rearranges: true, onFinished: { results.append($0) })
+        runner.cancel()                                          // 動いていないときの esc は無視する
+        _ = await runner.apply(set)
+        #expect(results[0].cancelled.isEmpty)
+        #expect(results[0].placed.count == 2)
+    }
+
+    @Test func 一行も運ばずに中止したらバツ() {
+        let result = LayoutRunResult(set: set, placed: [], skipped: [], failed: [],
+                                     skippedDesktopMoves: false, cancelled: set.rows)
+        #expect(result.symbolName == "xmark.circle")
+        #expect(result.summary == "連絡 の適用を中止しました（0 件を配置済み）")
+    }
+
     @Test func 権限がなければ何もせずfalse() async {
         permission.isTrusted = false
         var results: [LayoutRunResult] = []

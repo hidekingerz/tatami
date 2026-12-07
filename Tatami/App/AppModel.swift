@@ -124,6 +124,9 @@ final class AppModel {
         let hud = self.hud
         let permission = self.permission
         Task {
+            // 適用中だけ esc を拾い、残りの行を止める。tatami が前面でないときはグローバル、前面なら自前の監視が受ける。
+            let escape = EscapeMonitor { runner.cancel() }
+            defer { escape.stop() }
             if await !runner.apply(set) {
                 NSSound.beep()
                 // 権限がないときは、ビープだけでは理由が分からないので HUD でも知らせる。
@@ -224,5 +227,33 @@ final class AppModel {
         if !trusted, poller == nil {
             watchTrustUntilGranted()
         }
+    }
+}
+
+/// esc の keyDown を見張る。グローバルの監視はほかのアプリへのキーを読むだけで、横取りはしない。
+@MainActor
+private final class EscapeMonitor {
+    private static let escapeKeyCode: UInt16 = 53
+    private var monitors: [Any] = []
+
+    init(onEscape: @escaping @MainActor () -> Void) {
+        let isEscape: (NSEvent) -> Bool = { $0.keyCode == Self.escapeKeyCode && !$0.isARepeat }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { event in
+            if isEscape(event) { MainActor.assumeIsolated { onEscape() } }
+        }) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
+            guard isEscape(event) else { return event }
+            MainActor.assumeIsolated { onEscape() }
+            return nil
+        }) {
+            monitors.append(local)
+        }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
     }
 }
