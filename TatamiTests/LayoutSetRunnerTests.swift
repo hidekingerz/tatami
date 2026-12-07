@@ -85,7 +85,7 @@ struct LayoutSetRunnerTests {
         allOnScreen()
         var results: [LayoutRunResult] = []
         _ = await makeRunner(rearranges: true, onFinished: { results.append($0) }).apply(Self.desktopOnlySet)
-        #expect(results[0].summary == "移動: 1 件を配置 ・ デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）")
+        #expect(results[0].summary == "移動: 1 件を配置 ・ デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
     }
 
     /// 切替を確かめた番号で spaceDidNotChange が返るのは、遅れた通知で「activate で切り替わった」と誤った場合。
@@ -206,7 +206,7 @@ struct LayoutSetRunnerTests {
         #expect(mover.calls.isEmpty)
         #expect(results[0].skippedDesktopMoves)
         #expect(results[0].placed.count == 2)
-        #expect(results[0].summary.hasSuffix(" ・ デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）"))
+        #expect(results[0].summary.hasSuffix(" ・ デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）"))
     }
 
     @Test func 行を運ぶたびに進み具合を知らせる() async {

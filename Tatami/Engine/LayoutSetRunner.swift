@@ -53,7 +53,7 @@ struct LayoutRunResult: Sendable {
             }
         }
         if skippedDesktopMoves {
-            parts.append("デスクトップの移動を飛ばしました（自動並べ替えがオン。設定の「権限」で切り替え）")
+            parts.append("デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
         }
         return parts.joined(separator: " ・ ")
     }
