@@ -22,6 +22,15 @@ struct PickerKeyCommandTests {
         #expect(resolve("2", .command) == .selectTab(.regions))
     }
 
+    @Test func コマンド削除で削除しコマンドZで取り消しとやり直し() {
+        #expect(resolve("\u{7F}", .command) == .delete)
+        #expect(resolve("\u{08}", .command) == .delete)
+        #expect(resolve("z", .command) == .undo)
+        #expect(resolve("Z", [.command, .shift]) == .redo)
+        #expect(resolve("z", [.command, .shift]) == .redo)
+        #expect(resolve("\u{7F}", []) == nil)                // 修飾なしの ⌫ は検索欄の文字を消す
+    }
+
     @Test func コントロールで制御文字が届いても上下() {
         #expect(resolve("\u{10}", .control) == .moveUp)
         #expect(resolve("\u{0E}", .control) == .moveDown)

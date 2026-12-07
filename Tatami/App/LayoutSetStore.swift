@@ -1,5 +1,6 @@
 // Tatami/App/LayoutSetStore.swift
 import Foundation
+import KeyboardShortcuts
 import Observation
 import OSLog
 import SwiftUI
@@ -67,6 +68,34 @@ final class LayoutSetStore {
         sets.removeAll { $0.id == id }
         commit()
     }
+
+    /// セットを消し、undoManager の ⌘Z で同じ位置に、記録していたキーごと戻せるようにする。⌘⇧Z でまた消せる。
+    /// 削除で ShortcutRegistrar がキーを消すので、消す前のキーを覚えておき、戻したあと（ハンドラが付き直したあと）に記録し直す。
+    /// 消したセットを返す。なければ何もせず nil。
+    @discardableResult
+    func removeUndoably(id: UUID, undoManager: UndoManager?) -> LayoutSet? {
+        guard let index = sets.firstIndex(where: { $0.id == id }) else { return nil }
+        let removed = sets[index]
+        let shortcut = KeyboardShortcuts.getShortcut(for: removed.shortcutName)
+        remove(id: id)
+        undoManager?.registerUndo(withTarget: self) { store in
+            guard store.set(id: removed.id) == nil else { return }
+            store.insert(removed, at: index)
+            if let shortcut {
+                KeyboardShortcuts.setShortcut(shortcut, for: removed.shortcutName)
+            }
+            // 取り消しの中で登録したものは、やり直し（⌘⇧Z）になる。
+            undoManager?.registerUndo(withTarget: store) { store in
+                store.removeUndoably(id: removed.id, undoManager: undoManager)
+            }
+            undoManager?.setActionName(Self.deleteActionName)
+        }
+        undoManager?.setActionName(Self.deleteActionName)
+        return removed
+    }
+
+    /// 編集メニューの「取り消す」に出る名前。
+    static let deleteActionName = "セットの削除"
 
     func move(fromOffsets: IndexSet, toOffset: Int) {
         sets.move(fromOffsets: fromOffsets, toOffset: toOffset)
