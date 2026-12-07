@@ -24,7 +24,7 @@ struct LayoutSetsTab: View {
         Form {
             Section("セット") {
                 if store.sets.isEmpty {
-                    Text("セットはまだありません。「セットを追加」か「いまの配置を保存」で作れます")
+                    Text("セットはまだありません。「セットを追加」か「いまの配置を保存」で作れます。")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.sets) { set in
@@ -303,7 +303,7 @@ struct LayoutRowEditor: View {
                 hint("区画もデスクトップも変えないので、この行は何もしません")
             }
             if showsDuplicateHint {
-                hint("同じアプリが複数あります。区別するならタイトルで絞り込んでください")
+                hint("同じアプリが複数あります。区別するならタイトルで絞り込んでください。")
             }
         }
         .foregroundStyle(row.isNoOp ? .secondary : .primary)

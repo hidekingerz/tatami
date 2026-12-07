@@ -151,6 +151,6 @@ struct RegionTargetTests {
     }
 
     @Test func 動かすウィンドウがなければそう出す() {
-        #expect(PickerState.regionTargetMessage(appName: nil) == "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください")
+        #expect(PickerState.regionTargetMessage(appName: nil) == "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください。")
     }
 }

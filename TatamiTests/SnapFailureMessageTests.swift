@@ -11,6 +11,6 @@ struct SnapFailureMessageTests {
     }
 
     @Test func そのほかは動かせなかったと伝える() {
-        #expect(SnapFailure.noScreen.hudMessage == "ウィンドウを動かせませんでした。もう一度試してください")
+        #expect(SnapFailure.noScreen.hudMessage == "ウィンドウを動かせませんでした。もう一度試してください。")
     }
 }
