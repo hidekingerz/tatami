@@ -13,6 +13,36 @@ final class LayoutSetStoreTests {
         LayoutRow(bundleIdentifier: "com.example.\(app)", appName: app, action: .maximize)
     }
 
+    @Test func 取り消せる削除は同じ位置に戻しやり直せる() {
+        let store = LayoutSetStore(defaults: defaults)
+        let a = LayoutSet(name: "作業"), b = LayoutSet(name: "連絡"), c = LayoutSet(name: "会議")
+        [a, b, c].forEach(store.add)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+
+        undo.beginUndoGrouping()
+        let removed = store.removeUndoably(id: b.id, undoManager: undo)
+        undo.endUndoGrouping()
+        #expect(removed == b)
+        #expect(store.sets == [a, c])
+        #expect(undo.undoActionName == "セットの削除")
+
+        undo.undo()
+        #expect(store.sets == [a, b, c])
+        #expect(undo.canRedo)
+
+        undo.redo()
+        #expect(store.sets == [a, c])
+        #expect(undo.canUndo)
+    }
+
+    @Test func ないセットの取り消せる削除は何もしない() {
+        let store = LayoutSetStore(defaults: defaults)
+        let undo = UndoManager()
+        #expect(store.removeUndoably(id: UUID(), undoManager: undo) == nil)
+        #expect(!undo.canUndo)
+    }
+
     @Test func 何もなければ空() {
         #expect(LayoutSetStore(defaults: defaults).sets.isEmpty)
     }

@@ -106,7 +106,7 @@ final class PickerStateTests {
         let state = PickerState(defaults: defaults)
         state.tab = .regions
         state.query = "mi"
-        state.reset(sets: sets)
+        state.reset()
         #expect(state.tab == .regions)
         #expect(state.query == "")
     }
@@ -117,30 +117,16 @@ final class PickerStateTests {
         #expect(PickerTab.regions.other == .sets)
     }
 
-    // MARK: - 前回適用したセット
+    // MARK: - 開き直したとき
 
-    @Test func 開くと前回適用したセットを選ぶ() {
+    @Test func 開くと先頭を選び取り消しの履歴を捨てる() {
         let state = PickerState(defaults: defaults)
         state.tab = .sets
-        PickerState.recordApplied(sets[1], defaults: defaults)
-        state.reset(sets: sets)
-        #expect(state.selectedIndex == 1)
-    }
-
-    @Test func 前回のセットがもうなければ先頭() {
-        let state = PickerState(defaults: defaults)
-        state.tab = .sets
-        PickerState.recordApplied(LayoutSet(name: "消えた"), defaults: defaults)
-        state.reset(sets: sets)
+        state.selectedIndex = 1
+        state.undoManager.registerUndo(withTarget: state) { _ in }
+        state.reset()
         #expect(state.selectedIndex == 0)
-    }
-
-    @Test func 区画タブでは先頭() {
-        let state = PickerState(defaults: defaults)
-        state.tab = .regions
-        PickerState.recordApplied(sets[1], defaults: defaults)
-        state.reset(sets: sets)
-        #expect(state.selectedIndex == 0)
+        #expect(!state.undoManager.canUndo)
     }
 }
 

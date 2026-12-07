@@ -25,6 +25,7 @@ final class PickerPanel: FloatingPanel {
     private let onApplyRegion: @MainActor (SnapAction) -> Void
     private let onEdit: @MainActor (LayoutSet?) -> Void
     private let onEditRegion: @MainActor (SnapCommand.Category) -> Void
+    private let onDeleted: @MainActor (LayoutSet) -> Void
     /// 閉じるたびに（どの経路でも）1 回呼ぶ。
     private let onDismiss: @MainActor () -> Void
     /// 開く前に前面だったアプリ。閉じるときにアクティブへ戻す。
@@ -41,6 +42,7 @@ final class PickerPanel: FloatingPanel {
         onApplyRegion: @escaping @MainActor (SnapAction) -> Void,
         onEdit: @escaping @MainActor (LayoutSet?) -> Void,
         onEditRegion: @escaping @MainActor (SnapCommand.Category) -> Void,
+        onDeleted: @escaping @MainActor (LayoutSet) -> Void,
         onDismiss: @escaping @MainActor () -> Void
     ) {
         self.store = store
@@ -49,6 +51,7 @@ final class PickerPanel: FloatingPanel {
         self.onApplyRegion = onApplyRegion
         self.onEdit = onEdit
         self.onEditRegion = onEditRegion
+        self.onDeleted = onDeleted
         self.onDismiss = onDismiss
         // 窓の作りは funpon の FloatingPanel（fuda のパネルと同じ）。検索欄に入力させるので前面に出す。
         super.init(contentSize: Self.baseSize, activates: true)
@@ -64,6 +67,7 @@ final class PickerPanel: FloatingPanel {
                 onApplyRegion: { [weak self] action in self?.applyRegion(action) },
                 onEdit: { [weak self] set in self?.edit(set) },
                 onEditRegion: { [weak self] category in self?.editRegion(category) },
+                onDeleted: { [weak self] set in self?.onDeleted(set) },
                 onClose: { [weak self] in self?.close() }
             )
         )
@@ -108,7 +112,7 @@ final class PickerPanel: FloatingPanel {
         let frontmost = NSWorkspace.shared.frontmostApplication
         previousApp = frontmost == NSRunningApplication.current ? nil : frontmost
         inputSource.enterASCII()
-        state.reset(sets: store.sets)
+        state.reset()
 
         place(size: Self.currentSize())
 

@@ -119,7 +119,6 @@ final class AppModel {
     /// ピッカーが開いていると tatami が前面に残り、合成マウス操作を邪魔するので先に閉じる。
     func apply(_ set: LayoutSet) {
         closePicker()
-        PickerState.recordApplied(set)
         let runner = self.runner
         let hud = self.hud
         let permission = self.permission
@@ -148,6 +147,7 @@ final class AppModel {
             onApplyRegion: { [weak self] action in self?.apply(action) },
             onEdit: { [weak self] set in self?.openSettings(for: set) },
             onEditRegion: { [weak self] category in self?.openSettings(for: category) },
+            onDeleted: { [weak self] set in self?.hud.show(set.deletedMessage, symbolName: "trash") },
             // 記憶を消すだけにする。パネルの再入ガードは、ここで何も開いたりアクティブにしたりしない前提。
             onDismiss: { [weak self] in self?.engine.forgetRememberedWindow() }
         )

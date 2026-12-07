@@ -9,11 +9,19 @@ enum PickerKeyCommand: Equatable {
     case edit
     case toggleFavorite
     case selectTab(PickerTab)
+    /// ⌘⌫。選択中のセットを消す（確認せず、⌘Z で戻せる）。
+    case delete
+    case undo
+    case redo
 
-    /// 押された文字と修飾キーから操作を決める。修飾キーは ⌘ だけ、または ⌃ だけのときに限る。
+    /// 押された文字と修飾キーから操作を決める。修飾キーは ⌘ だけ、⌃ だけ、または ⌘⇧Z のときに限る。
     /// それ以外（修飾なし、⇧ や ⌥ が混ざる）は nil で、検索欄の入力などに任せる。
     static func resolve(characters: String, modifiers: EventModifiers) -> PickerKeyCommand? {
         let relevant = modifiers.intersection([.command, .control, .option, .shift])
+        // ⌫ は DEL（U+007F）で届く。BS（U+0008）で届くこともあり、これは ⌃H と同じ文字なので、英字に戻す前に見る。
+        if relevant == .command, characters == "\u{7F}" || characters == "\u{08}" {
+            return .delete
+        }
         switch (relevant, normalized(characters)) {
         case (.control, "p"): return .moveUp
         case (.control, "n"): return .moveDown
@@ -21,6 +29,8 @@ enum PickerKeyCommand: Equatable {
         case (.command, "d"): return .toggleFavorite
         case (.command, "1"): return .selectTab(.sets)
         case (.command, "2"): return .selectTab(.regions)
+        case (.command, "z"): return .undo
+        case ([.command, .shift], "z"): return .redo
         default: return nil
         }
     }

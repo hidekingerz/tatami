@@ -27,6 +27,8 @@ final class PickerState {
     var expandedID: UUID?
     /// 区画を当てるウィンドウのアプリ名。ピッカーを開く前に前面だったアプリ。動かすウィンドウがなければ nil。
     var regionTargetAppName: String?
+    /// ピッカーでの削除の取り消し（⌘Z）とやり直し（⌘⇧Z）。開き直すと空にする。
+    @ObservationIgnored let undoManager = UndoManager()
     /// 増えるたびに検索欄へフォーカスを移す合図。パネルは使い回すので onAppear だけでは足りない。
     private(set) var focusRequest = 0
 
@@ -64,13 +66,13 @@ final class PickerState {
         tab = tab.other
     }
 
-    /// 開くたびに、検索と選択と内訳を初期状態に戻し、検索欄へフォーカスを移す。タブは前回のまま。
-    /// セットのタブでは、前回適用したセットを選んだ状態にする（⏎ だけでもう一度適用できる）。
-    func reset(sets: [LayoutSet]) {
+    /// 開くたびに、検索と選択（先頭の行）と内訳を初期状態に戻し、検索欄へフォーカスを移す。タブは前回のまま（funpon「開く・閉じる」）。
+    /// パネルは閉じたら取り消せないので（funpon「破壊的な操作」）、取り消しの履歴も捨てる。
+    func reset() {
         query = ""
-        let lastID = defaults.string(forKey: Self.lastAppliedSetKey).flatMap(UUID.init(uuidString:))
-        selectedIndex = tab == .sets ? (sets.firstIndex { $0.id == lastID } ?? 0) : 0
+        selectedIndex = 0
         expandedID = nil
+        undoManager.removeAllActions()
         focusRequest += 1
     }
 
@@ -78,14 +80,6 @@ final class PickerState {
     static func regionTargetMessage(appName: String?) -> String {
         guard let appName else { return "動かすウィンドウがありません。動かしたいウィンドウを前面にしてから開いてください。" }
         return "\(appName) のウィンドウを動かします"
-    }
-
-    /// 前回適用したセットの id を保存するキー。
-    static let lastAppliedSetKey = "picker.lastAppliedSetID"
-
-    /// セットを適用したら呼ぶ。ショートカットやメニューから適用したときも覚える。
-    static func recordApplied(_ set: LayoutSet, defaults: UserDefaults = .standard) {
-        defaults.set(set.id.uuidString, forKey: lastAppliedSetKey)
     }
 }
 
@@ -103,6 +97,8 @@ struct PickerView: View {
     let onApplyRegion: (SnapAction) -> Void
     let onEdit: (LayoutSet?) -> Void
     let onEditRegion: (SnapCommand.Category) -> Void
+    /// ⌘⌫ でセットを消したあと。HUD で消したものと戻し方を知らせる。
+    let onDeleted: (LayoutSet) -> Void
     let onClose: () -> Void
 
     @FocusState private var isSearchFocused: Bool
@@ -117,6 +113,7 @@ struct PickerView: View {
         onApplyRegion: @escaping (SnapAction) -> Void,
         onEdit: @escaping (LayoutSet?) -> Void,
         onEditRegion: @escaping (SnapCommand.Category) -> Void,
+        onDeleted: @escaping (LayoutSet) -> Void = { _ in },
         onClose: @escaping () -> Void = {}
     ) {
         self.store = store
@@ -127,6 +124,7 @@ struct PickerView: View {
         self.onApplyRegion = onApplyRegion
         self.onEdit = onEdit
         self.onEditRegion = onEditRegion
+        self.onDeleted = onDeleted
         self.onClose = onClose
     }
 
@@ -192,13 +190,12 @@ struct PickerView: View {
             state.toggleTab()
             return .handled
         }
-        // ⌘E・⌘D・⌘1・⌘2・⌃P・⌃N。fuda のパネルと同じキー。修飾なしの文字は検索欄へ流す。
+        // ⌘E・⌘D・⌘1・⌘2・⌃P・⌃N・⌘⌫・⌘Z・⌘⇧Z。fuda のパネルと同じキー。修飾なしの文字は検索欄へ流す。
         .onKeyPress(phases: .down) { press in
             guard let command = PickerKeyCommand.resolve(characters: press.characters, modifiers: press.modifiers) else {
                 return .ignored
             }
-            perform(command)
-            return .handled
+            return perform(command)
         }
         .onKeyPress(.escape) {
             onClose()
@@ -313,10 +310,16 @@ struct PickerView: View {
                 .onTapGesture { onApply(set) }
                 .contextMenu {
                     Button("適用") { onApply(set) }
+                        .keyboardShortcut(.return, modifiers: [])
                     Button("編集") { onEdit(set) }
+                        .keyboardShortcut("e", modifiers: .command)
+                    Divider()
+                    Button("削除", role: .destructive) { delete(set) }
+                        .keyboardShortcut(.delete, modifiers: .command)
                 }
                 .accessibilityAction { onApply(set) }
                 .accessibilityAction(named: "編集") { onEdit(set) }
+                .accessibilityAction(named: "削除") { delete(set) }
         case .region(let action):
             let isFavorite = favorites.contains(action)
             RegionRow(
@@ -331,10 +334,13 @@ struct PickerView: View {
             .onTapGesture { applyRegionIfPossible(action) }
             .contextMenu {
                 Button("適用") { applyRegionIfPossible(action) }
+                    .keyboardShortcut(.return, modifiers: [])
                     .disabled(state.regionTargetAppName == nil)
                 Button("編集") { onEditRegion(action.editCategory) }
+                    .keyboardShortcut("e", modifiers: .command)
                 Divider()
                 Button(isFavorite ? "お気に入りから外す" : "お気に入りに追加") { toggleFavorite(action) }
+                    .keyboardShortcut("d", modifiers: .command)
             }
             .accessibilityAction { applyRegionIfPossible(action) }
         }
@@ -372,7 +378,7 @@ struct PickerView: View {
         .padding(.vertical, 6)
     }
 
-    private func perform(_ command: PickerKeyCommand) {
+    private func perform(_ command: PickerKeyCommand) -> KeyPress.Result {
         switch command {
         case .moveUp: moveSelection(by: -1)
         case .moveDown: moveSelection(by: 1)
@@ -380,7 +386,26 @@ struct PickerView: View {
         case .toggleFavorite:
             if let region = selected?.region { toggleFavorite(region) }
         case .selectTab(let tab): state.tab = tab
+        case .delete:
+            // 区画は消せない。セットのタブでなければ、検索欄の ⌘⌫（行頭まで消す）に任せる。
+            guard let set = selected?.setValue else { return .ignored }
+            delete(set)
+        case .undo:
+            // ピッカーで取り消せるものがなければ、検索欄の文字の取り消しに任せる。
+            guard state.undoManager.canUndo else { return .ignored }
+            state.undoManager.undo()
+        case .redo:
+            guard state.undoManager.canRedo else { return .ignored }
+            state.undoManager.redo()
         }
+        return .handled
+    }
+
+    /// セットを確認せずに消す。⌘Z で戻せる（パネルを閉じるまで）。
+    private func delete(_ set: LayoutSet) {
+        guard let removed = store.removeUndoably(id: set.id, undoManager: state.undoManager) else { return }
+        if state.expandedID == removed.id { state.expandedID = nil }
+        onDeleted(removed)
     }
 
     /// ★ を付け外しし、並びが変わるので選択を同じ区画の新しい位置に移す。
