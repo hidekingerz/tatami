@@ -23,11 +23,14 @@ final class SettingsWindowController {
     private static func content(for pane: SettingsPane, model: AppModel) -> AnyView {
         switch pane {
         case .general:
-            AnyView(GeneralPane())
+            AnyView(GeneralPane(layoutSets: model.layoutSets))
         case .shortcuts:
             AnyView(
-                ShortcutsPane(settings: model.settings, favorites: model.favorites, navigation: model.navigation)
-                    .frame(width: 520, height: 560)
+                ShortcutsPane(
+                    settings: model.settings, favorites: model.favorites,
+                    navigation: model.navigation, layoutSets: model.layoutSets
+                )
+                .frame(width: 520, height: 560)
             )
         case .layoutSets:
             AnyView(LayoutSetsTab(model: model).frame(width: 760, height: 600))

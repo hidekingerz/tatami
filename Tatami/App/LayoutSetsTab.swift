@@ -181,6 +181,9 @@ struct LayoutSetEditor: View {
                 .onHover { isHoveringName = $0 }
                 .help("クリックして名前を変更")
                 KeyboardShortcuts.Recorder(for: set.shortcutName)
+                    .shortcutValidation {
+                        ShortcutCatalog.validate($0, for: set.shortcutName, sets: store.sets)
+                    }
             }
             .contextMenu {
                 Button("セットを削除", role: .destructive) {
