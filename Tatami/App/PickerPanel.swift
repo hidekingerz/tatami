@@ -94,6 +94,12 @@ final class PickerPanel: FloatingPanel {
         dismiss(restoringPreviousApp: true)
     }
 
+    /// 閉じるが、開く前に前面だったアプリへは戻さない。続けて tatami の窓（設定）を出すときに使う。
+    /// 戻すと、出したばかりの窓からフォーカスを奪ってしまう。
+    func closeStayingActive() {
+        dismiss(restoringPreviousApp: false)
+    }
+
     /// フォーカスを失ったら閉じる（別のアプリをクリックした、など）。
     /// 元のアプリに戻すのは tatami がまだ前面のときだけ。利用者が別アプリをクリックした場合は
     /// そのアプリに任せる（戻すと、クリックしたアプリからフォーカスを奪ってしまう）。
@@ -149,13 +155,13 @@ final class PickerPanel: FloatingPanel {
 
     /// 設定画面を開くので、元のアプリには戻さずに閉じる。
     private func edit(_ set: LayoutSet?) {
-        dismiss(restoringPreviousApp: false)
+        closeStayingActive()
         onEdit(set)
     }
 
     /// 区画のカテゴリのタブを設定画面で開くので、元のアプリには戻さずに閉じる。
     private func editRegion(_ category: SnapCommand.Category) {
-        dismiss(restoringPreviousApp: false)
+        closeStayingActive()
         onEditRegion(category)
     }
 }

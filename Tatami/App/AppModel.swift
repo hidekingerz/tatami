@@ -180,6 +180,9 @@ final class AppModel {
     /// 設定画面を開く。route でタブと、そのタブの中で見せるカテゴリやセットを指定する。
     /// route がなければ前回のタブのまま開く（メニューの「設定…」。fuda と同じ）。
     func openSettings(_ route: SettingsRoute? = nil) {
+        // ピッカーを開いたまま ⌘, で来たときは、先にピッカーを閉じる。元のアプリへは戻さない。
+        // 閉じずに設定を出すと、ピッカーが resignKey で閉じて元のアプリを前面に戻し、設定からフォーカスを奪う。
+        picker?.closeStayingActive()
         if let route { navigation.receive(route) }
         let controller = settingsWindow ?? SettingsWindowController(model: self)
         settingsWindow = controller

@@ -19,7 +19,14 @@ struct TatamiApp: App {
         // SwiftUI は標準のメインメニューを自動で入れる。tatami はメニューバー常駐で、このメニューは画面に出ないので、
         // ピッカーや設定を開いたまま ⌘Q や ⌘H を押すと、何が起きたか分からないまま tatami が終了したり隠れたりする。
         // 終了はメニューバーのメニューから行う。編集メニュー（⌘V・⌘A・⌘Z など）は文字欄に要るので残す。
+        // 設定（⌘,）は足す。ピッカーや設定ウィンドウがキーを受けているあいだ、メニューバーのメニューを開かなくても効く。
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("設定…") {
+                    model.openSettings()
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
             CommandGroup(replacing: .appTermination) {}
             CommandGroup(replacing: .appVisibility) {}
             CommandGroup(replacing: .windowSize) {}
