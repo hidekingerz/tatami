@@ -34,7 +34,7 @@ private enum ShortcutNames {
         if let cached = cache[command] {
             return cached
         }
-        let name = KeyboardShortcuts.Name(command.rawValue, default: command.defaultShortcut)
+        let name = KeyboardShortcuts.Name(command.rawValue, initial: command.defaultShortcut)
         cache[command] = name
         return name
     }
