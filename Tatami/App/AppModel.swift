@@ -12,6 +12,8 @@ import SwiftUI
 @Observable
 final class AppModel {
     @ObservationIgnored let permission = PermissionGate()
+    /// メニュー表示用の権限状態。通知、ポーリング、メニューを開いたときに読み直す。
+    @ObservationIgnored let trust: TrustStatus
     @ObservationIgnored let engine: SnapEngine
     @ObservationIgnored let settings = CommandSettings()
     /// メニューは store 自身を観測するので、ここでは観測対象にしない。
@@ -23,7 +25,6 @@ final class AppModel {
     /// runner に渡したものと同じインスタンス。設定画面の警告が読む。
     @ObservationIgnored let dockPreferences: any DockPreferencesReading
     @ObservationIgnored let missionControl: any MissionControlShortcutReading
-    @ObservationIgnored private var poller: TrustPoller?
     /// ピッカー。初めて開くときに作る。
     @ObservationIgnored private var picker: PickerPanel?
     @ObservationIgnored let favorites = FavoriteRegions()
@@ -32,11 +33,6 @@ final class AppModel {
     @ObservationIgnored let navigation = SettingsNavigation()
     /// 設定ウィンドウ。初めて開くときに作る。
     @ObservationIgnored private var settingsWindow: SettingsWindowController?
-
-    /// メニュー表示用の権限状態。通知やポーリングのたびに `refreshTrust()` で読み直す。
-    /// スナップ時の判定は SnapEngine が毎回 OS に問い合わせるので、この値には依存しない。
-    private(set) var isTrusted: Bool
-
 
     init() {
         // 全プロパティの初期化前は self を捕捉できないので、クロージャにはローカル定数だけを渡す。
@@ -81,15 +77,7 @@ final class AppModel {
                 hud.show(result.summary, symbolName: result.symbolName)
             }
         )
-        isTrusted = permission.isTrusted
-
-        // アクセシビリティ権限が変わると TCC がこの分散通知を投げる。ただし通知が届いた時点では
-        // TCC がまだ古い判定を返すことがあるため、未許可の間は start() のポーリングが本命。
-        DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.refreshTrust() }
-        }
+        trust = TrustStatus(permission: permission)
 
         // `NSApp.terminate` はウィンドウを閉じないので、ピッカーが開いたままだと `dismiss` が走らず
         // 入力ソースが ABC のまま残る。終了時に閉じて元に戻す。
@@ -112,7 +100,7 @@ final class AppModel {
             onPicker: { [weak self] in self?.openPicker() },
             onApply: { [weak self] in self?.apply($0) }
         )
-        watchTrustUntilGranted()
+        trust.watchUntilGranted()
     }
 
     /// レイアウトセットを適用する。実行中や権限なしで適用できなかったら beep する。
@@ -206,27 +194,6 @@ final class AppModel {
     /// ピッカーの ⌘E（区画）。ショートカットタブを開き、そのカテゴリの見出しまでスクロールする。
     private func openSettings(for category: SnapCommand.Category) {
         openSettings(.shortcuts(category: category))
-    }
-
-    /// 許可されるまで 1 秒おきに権限を読み直す。許可を検知したらメニュー表示を更新して止まる。
-    private func watchTrustUntilGranted() {
-        let poller = TrustPoller(permission: permission) { [weak self] in
-            self?.poller = nil
-            self?.refreshTrust()
-        }
-        self.poller = poller
-        poller.start()
-    }
-
-    /// 権限状態を OS から読み直す。取り消されていたら、再び許可されるまでのポーリングを始める。
-    func refreshTrust() {
-        let trusted = permission.isTrusted
-        if trusted != isTrusted {
-            isTrusted = trusted
-        }
-        if !trusted, poller == nil {
-            watchTrustUntilGranted()
-        }
     }
 }
 
