@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// メニューバー項目をクリックしたときのメニュー。項目の並びと文言は fuda のメニューと揃える。
-/// 権限状態は AppModel の観測対象の値を読む（更新は AppModel 側のポーリングと通知が担う）。
+/// 権限状態は `TrustStatus` の観測対象の値を読む（ポーリングと通知に加えて、このメニューを開いたときにも読み直す）。
 struct MenuBarView: View {
     let model: AppModel
 
@@ -19,7 +19,7 @@ struct MenuBarView: View {
             }
         }
         Divider()
-        Button(model.isTrusted ? "アクセシビリティ権限: 許可済み" : "アクセシビリティ権限を許可…") {
+        Button(model.trust.isTrusted ? "アクセシビリティ権限: 許可済み" : "アクセシビリティ権限を許可…") {
             model.permission.openSystemSettings()
         }
         Button("設定…") {
