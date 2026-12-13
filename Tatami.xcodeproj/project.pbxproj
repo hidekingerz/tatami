@@ -399,7 +399,7 @@
 			repositoryURL = "https://github.com/hidekingerz/funpon.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.3.7;
+				minimumVersion = 0.3.8;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
