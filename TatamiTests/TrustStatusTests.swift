@@ -3,7 +3,9 @@ import Testing
 @testable import Tatami
 
 /// メニューに出す権限の状態が、今の状態に追いつくか。
+/// メニューを開いた通知はすべての TrustStatus に届くので、テストを並べて走らせない。
 @MainActor
+@Suite(.serialized)
 struct TrustStatusTests {
     @Test func 最初は今の状態() {
         let permission = FakePermission()
@@ -27,6 +29,18 @@ struct TrustStatusTests {
         let status = TrustStatus(permission: permission)
         permission.isTrusted = false
         NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
+        #expect(!status.isTrusted)
+    }
+
+    /// 通知は変更が反映される少し前に届く。すぐ読むと変更前の判定をつかむので、待ってから読む。
+    @Test func 権限が変わった通知のあとは少し待ってから読み直す() async throws {
+        let permission = FakePermission()
+        let status = TrustStatus(permission: permission, settleDelay: .milliseconds(60))
+        permission.isTrusted = false
+        status.permissionDidChange()
+        // 同じメインアクターの上で続けて見るので、待っている Task はまだ走っていない。
+        #expect(status.isTrusted, "通知の直後はまだ読まない")
+        try await Task.sleep(for: .milliseconds(300))
         #expect(!status.isTrusted)
     }
 

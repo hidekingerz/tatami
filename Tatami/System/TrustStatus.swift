@@ -6,7 +6,7 @@ import Observation
 ///
 /// 追いつく経路は 3 つある。
 /// - 未許可のあいだのポーリング（`TrustPoller`）。許可されたら止まる。
-/// - TCC の分散通知。ただし届いた時点では TCC がまだ古い判定を返すことがある。
+/// - TCC の分散通知。届いた直後は古い判定が返るので、少し待ってから読む（`TrustSettling`）。
 /// - メニューを開いたとき。許可済みのあいだはポーリングが止まっているので、取り消しはここで拾う。
 ///
 /// スナップ時の判定は SnapEngine が毎回 OS に問い合わせるので、この値には依存しない。
@@ -17,19 +17,26 @@ final class TrustStatus {
 
     @ObservationIgnored private let permission: any PermissionChecking
     @ObservationIgnored private let pollInterval: Duration
+    @ObservationIgnored private let settleDelay: Duration
     @ObservationIgnored private var poller: TrustPoller?
 
-    init(permission: any PermissionChecking, pollInterval: Duration = .seconds(1)) {
+    /// - Parameter settleDelay: 分散通知のあと、読み直すまでの待ち時間。`PermissionGate` が読むのを控える
+    ///   あいだ（`TrustSettling.window`）より少し長くする。
+    init(
+        permission: any PermissionChecking,
+        pollInterval: Duration = .seconds(1),
+        settleDelay: Duration = TrustSettling.window + .milliseconds(100)
+    ) {
         self.permission = permission
         self.pollInterval = pollInterval
+        self.settleDelay = settleDelay
         isTrusted = permission.isTrusted
 
-        // アクセシビリティ権限が変わると TCC がこの分散通知を投げる。ただし通知が届いた時点では
-        // TCC がまだ古い判定を返すことがあるため、未許可の間はポーリングが本命。
+        // アクセシビリティ権限が変わると TCC がこの分散通知を投げる。
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            MainActor.assumeIsolated { self?.permissionDidChange() }
         }
 
         // メニューを開いたら読み直す（funpon の決まり）。メニューが出る前に状態を変えたいので、
@@ -38,6 +45,15 @@ final class TrustStatus {
             forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    /// 権限が変わった通知が届いた。すぐには読まない。通知は変更が反映される少し前に届くので、
+    /// すぐ読むと変更前の判定をつかみ、それが次の通知まで残る。
+    func permissionDidChange() {
+        Task { [weak self, settleDelay] in
+            try? await Task.sleep(for: settleDelay)
+            self?.refresh()
         }
     }
 

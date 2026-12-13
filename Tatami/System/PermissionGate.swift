@@ -5,13 +5,29 @@ import ApplicationServices
 /// Accessibility 権限の確認と、システム設定への誘導。
 @MainActor
 final class PermissionGate: PermissionChecking {
-    /// 許可されているか。
+    private var settling = TrustSettling()
+
+    init() {
+        // 権限が変わった通知の直後は読まない（TrustSettling）。
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settling.permissionChanged(now: .now) }
+        }
+    }
+
+    /// 許可されているか。権限が変わった通知の直後は、前に読んだ値を返す。
+    var isTrusted: Bool {
+        settling.value(now: .now) { readTrust() }
+    }
+
+    /// OS に問い合わせる。
     ///
     /// `AXIsProcessTrusted()` はプロセス内で結果をキャッシュし、権限変更の通知が届いた時点で読み直す。
     /// ところがシステム設定で許可した瞬間は TCC がまだ「拒否」を返すことがあり、その値がキャッシュに
     /// 残ると再起動まで false のままになる（実機で確認済み）。そこで、キャッシュが false のときは
     /// 実際に AX API を呼んでみて、通れば許可済みとみなす。
-    var isTrusted: Bool {
+    private func readTrust() -> Bool {
         AXIsProcessTrusted() || canReachAccessibilityAPI()
     }
 
