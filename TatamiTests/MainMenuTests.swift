@@ -25,6 +25,13 @@ struct MainMenuTests {
         #expect(found.map(\.title) == [])
     }
 
+    /// ピッカーや設定ウィンドウがキーを受けているあいだ、⌘, で設定を開けるようにしてある。
+    @Test func 設定はコマンドカンマでメインメニューにある() throws {
+        let settings = try mainMenuItems().first { $0.keyEquivalent == "," }
+        #expect(settings?.title == "設定…")
+        #expect(settings?.keyEquivalentModifierMask == .command)
+    }
+
     @Test func 編集メニューにペーストが残る() throws {
         let paste = try mainMenuItems().first { $0.action == #selector(NSText.paste(_:)) }
         #expect(paste?.keyEquivalent == "v")
