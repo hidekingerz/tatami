@@ -8,6 +8,8 @@ struct ShortcutsPane: View {
     let settings: CommandSettings
     let favorites: FavoriteRegions
     let navigation: SettingsNavigation
+    /// コマンドのキーが、セットのキーと重ならないかを確かめるのに使う。
+    let layoutSets: LayoutSetStore
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -15,7 +17,7 @@ struct ShortcutsPane: View {
                 ForEach(SnapCommand.Category.allCases, id: \.self) { category in
                     Section {
                         ForEach(category.commands, id: \.self) { command in
-                            CommandRow(command: command, settings: settings, favorites: favorites)
+                            CommandRow(command: command, settings: settings, favorites: favorites, layoutSets: layoutSets)
                         }
                     } header: {
                         HStack {
@@ -55,6 +57,7 @@ struct CommandRow: View {
     let command: SnapCommand
     let settings: CommandSettings
     let favorites: FavoriteRegions
+    let layoutSets: LayoutSetStore
 
     var body: some View {
         let isOn = settings.isEnabled(command)
@@ -91,6 +94,9 @@ struct CommandRow: View {
             Spacer()
 
             KeyboardShortcuts.Recorder(for: command.shortcutName)
+                .shortcutValidation {
+                    ShortcutCatalog.validate($0, for: command.shortcutName, sets: layoutSets.sets)
+                }
                 .accessibilityLabel(command.title)
                 .disabled(!isOn)
         }
