@@ -43,9 +43,9 @@ struct LayoutRow: Identifiable, Codable, Hashable, Sendable {
 
     /// 設定の行の下に出す注意書き。効く行なら nil。
     /// アプリが未選択なら、区画やデスクトップより先にアプリを選ばせる。
-    var editorHint: String? {
-        if !hasApp { return "アプリを選んでください" }
-        if isNoOp { return "区画もデスクトップも変えないので、この行は何もしません" }
+    var editorHint: LayoutRowHint? {
+        if !hasApp { return .appUnselected }
+        if isNoOp { return .noOp }
         return nil
     }
 
@@ -64,6 +64,29 @@ struct LayoutRow: Identifiable, Codable, Hashable, Sendable {
         // 範囲外のデスクトップ番号は「動かさない」に丸める。
         desktop = try c.decodeIfPresent(Int.self, forKey: .desktop).flatMap {
             Self.desktopRange.contains($0) ? $0 : nil
+        }
+    }
+}
+
+/// 設定の行の下に出す注意書き。
+enum LayoutRowHint: Equatable, Sendable {
+    /// アプリが未選択。選ぶまで、この行は適用されない。
+    case appUnselected
+    /// 区画もデスクトップも変えない。
+    case noOp
+
+    var message: String {
+        switch self {
+        case .appUnselected: "アプリを選んでください"
+        case .noOp: "区画もデスクトップも変えないので、この行は何もしません"
+        }
+    }
+
+    /// 利用者がすることがあるか。あるものは、補足の書式（小さい灰色の文字）では気づきにくいので目立たせる。
+    var needsAction: Bool {
+        switch self {
+        case .appUnselected: true
+        case .noOp: false
         }
     }
 }

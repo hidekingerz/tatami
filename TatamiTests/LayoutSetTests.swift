@@ -69,10 +69,21 @@ struct LayoutSetTests {
 
     /// アプリが未選択なら、区画やデスクトップより先にアプリを選ばせる。
     @Test func 設定の行の注意書き() {
-        #expect(LayoutRow(bundleIdentifier: "", appName: "").editorHint == "アプリを選んでください")
-        #expect(LayoutRow(bundleIdentifier: "", appName: "", action: .maximize).editorHint == "アプリを選んでください")
-        #expect(LayoutRow(bundleIdentifier: "a", appName: "A").editorHint == "区画もデスクトップも変えないので、この行は何もしません")
+        #expect(LayoutRow(bundleIdentifier: "", appName: "").editorHint == .appUnselected)
+        #expect(LayoutRow(bundleIdentifier: "", appName: "", action: .maximize).editorHint == .appUnselected)
+        #expect(LayoutRow(bundleIdentifier: "a", appName: "A").editorHint == .noOp)
         #expect(LayoutRow(bundleIdentifier: "a", appName: "A", action: .maximize).editorHint == nil)
+    }
+
+    @Test func 注意書きの文言() {
+        #expect(LayoutRowHint.appUnselected.message == "アプリを選んでください")
+        #expect(LayoutRowHint.noOp.message == "区画もデスクトップも変えないので、この行は何もしません")
+    }
+
+    /// 利用者がすることがある注意書きだけ、目立たせる。
+    @Test func 目立たせるのはアプリが未選択のときだけ() {
+        #expect(LayoutRowHint.appUnselected.needsAction)
+        #expect(!LayoutRowHint.noOp.needsAction)
     }
 
     /// 将来の版で足された区画名を古い版で読んでも、その行が「変えない」になるだけでセット全体は読める。

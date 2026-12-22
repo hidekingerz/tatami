@@ -293,7 +293,11 @@ struct LayoutRowEditor: View {
                 .accessibilityLabel("行を削除")
             }
             if let editorHint = row.editorHint {
-                hint(editorHint)
+                if editorHint.needsAction {
+                    attention(editorHint.message)
+                } else {
+                    hint(editorHint.message)
+                }
             }
             if showsDuplicateHint {
                 hint("同じアプリが複数あります。区別するならタイトルで絞り込んでください。")
@@ -301,6 +305,19 @@ struct LayoutRowEditor: View {
         }
         .foregroundStyle(row.isEffective ? .primary : .secondary)
         .padding(.vertical, 2)
+    }
+
+    /// 利用者がすることがある注意書き。直す欄（アプリのメニュー）の真下に、注意のアイコンと通常の色の文字で出す。
+    /// 行は効かないあいだ灰色になるので、文字の色を primary に戻す。
+    private func attention(_ text: String) -> some View {
+        Label {
+            Text(text)
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+        }
+        .font(.callout)
     }
 
     private func hint(_ text: String) -> some View {
