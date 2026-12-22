@@ -25,14 +25,14 @@ struct LayoutPlan: Equatable, Sendable {
 }
 
 enum LayoutSetPlanner {
-    /// 行の順に照合する。何もしない行は無視。使った窓とフルスクリーンの窓は候補から外す。
+    /// 行の順に照合する。効かない行（アプリが未選択、何もしない）は無視。使った窓とフルスクリーンの窓は候補から外す。
     /// windowsByBundle にキーがない = 起動していない、[] = 起動しているが窓がない。
     static func plan(_ set: LayoutSet, windowsByBundle: [String: [WindowInfo]]) -> LayoutPlan {
         var steps: [PlannedStep] = []
         var skipped: [SkippedRow] = []
         var used = Set<WindowHandle>()
 
-        for row in set.rows where !row.isNoOp {
+        for row in set.effectiveRows {
             guard let windows = windowsByBundle[row.bundleIdentifier] else {
                 skipped.append(SkippedRow(row: row, reason: .appNotRunning))
                 continue

@@ -34,6 +34,21 @@ struct LayoutRow: Identifiable, Codable, Hashable, Sendable {
     /// action も desktop もない「何もしない行」。
     var isNoOp: Bool { action == nil && desktop == nil }
 
+    /// アプリを選んであるか。「行を追加」した直後は未選択（bundle identifier が空）。
+    var hasApp: Bool { !bundleIdentifier.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// 適用したときに効く行か。アプリが未選択の行と、何もしない行は効かない。
+    /// 効かない行は、照合にも、結果の件数にも、ピッカーの要約にも入れない。
+    var isEffective: Bool { hasApp && !isNoOp }
+
+    /// 設定の行の下に出す注意書き。効く行なら nil。
+    /// アプリが未選択なら、区画やデスクトップより先にアプリを選ばせる。
+    var editorHint: String? {
+        if !hasApp { return "アプリを選んでください" }
+        if isNoOp { return "区画もデスクトップも変えないので、この行は何もしません" }
+        return nil
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, bundleIdentifier, appName, titleFilter, action, desktop
     }
@@ -67,6 +82,9 @@ struct LayoutSet: Identifiable, Codable, Hashable, Sendable {
 }
 
 extension LayoutSet {
+    /// 適用したときに効く行（`LayoutRow.isEffective`）。行の順。
+    var effectiveRows: [LayoutRow] { rows.filter(\.isEffective) }
+
     /// 設定でセットを消したときに HUD に出す文言。確認ダイアログを出さない代わりに、⌘Z で戻せることを知らせる。
     var deletedMessage: String {
         "セット「\(name)」を削除しました（⌘Z で戻せます）"

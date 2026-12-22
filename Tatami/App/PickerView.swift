@@ -551,7 +551,7 @@ private struct PickerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                RegionGlyph(actions: set.rows.compactMap(\.action))
+                RegionGlyph(actions: set.effectiveRows.compactMap(\.action))
                     .size(width: 48 * scale, height: 32 * scale)
                     .highlighted(isSelected)
                 VStack(alignment: .leading, spacing: 2) {
@@ -598,7 +598,7 @@ private struct PickerRow: View {
     /// 内訳。行ごとに「アプリ名 / 区画名 / デスクトップ N」。ここではウィンドウとの照合はしない。
     private var breakdown: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(set.rows.filter { !$0.isNoOp }) { row in
+            ForEach(set.effectiveRows) { row in
                 HStack(spacing: 0) {
                     Text(row.appName)
                         .frame(width: 140 * scale, alignment: .leading)
@@ -617,18 +617,17 @@ private struct PickerRow: View {
         .padding(.leading, 48 * scale + 10)
     }
 
-    /// 「アプリ名 区画名」を「 ・ 」でつないだ要約。何もしない行は除く。
+    /// 「アプリ名 区画名」を「 ・ 」でつないだ要約。効かない行（アプリが未選択、何もしない）は除く。
     private var summary: String {
         // 先頭の `set` はセッター節と解釈されるので self を付ける。
-        self.set.rows
-            .filter { !$0.isNoOp }
+        self.set.effectiveRows
             .map { row in [row.appName, row.action?.title].compactMap { $0 }.joined(separator: " ") }
             .joined(separator: " ・ ")
     }
 
     /// 行に出てくるデスクトップ番号（重複なし、昇順）。
     private var desktops: [Int] {
-        Array(Set(set.rows.compactMap(\.desktop))).sorted()
+        Array(Set(set.effectiveRows.compactMap(\.desktop))).sorted()
     }
 
     private var primaryStyle: Color {
