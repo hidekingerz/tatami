@@ -14,6 +14,11 @@ struct LayoutSetsTab: View {
     /// 展開しているセット。
     @State private var expanded: Set<UUID> = []
     @State private var isCapturing = false
+    /// 追加したばかりのセット。そのセットの名前欄がフォーカスを取ったら nil に戻る。
+    @State private var newSetID: UUID?
+    /// 「いまの配置を保存」のシートで足したセット。シートが閉じてから `newSetID` に移す
+    /// （シートが出ているあいだは、設定ウインドウの文字欄がフォーカスを取れないため）。
+    @State private var capturedSetID: UUID?
 
     init(model: AppModel) {
         self.model = model
@@ -29,7 +34,9 @@ struct LayoutSetsTab: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.sets) { set in
-                    LayoutSetEditor(set: set, store: store, isExpanded: expansion(for: set.id)) { deleted in
+                    LayoutSetEditor(
+                        set: set, store: store, isExpanded: expansion(for: set.id), nameFocusRequest: $newSetID
+                    ) { deleted in
                         model.hud.show(deleted.deletedMessage, symbolName: "trash")
                     }
                 }
@@ -38,9 +45,8 @@ struct LayoutSetsTab: View {
             Section {
                 HStack {
                     Button("セットを追加") {
-                        let set = LayoutSet(name: "名称未設定")
-                        store.add(set)
-                        expanded.insert(set.id)
+                        // 追加した直後にすることは名前を付けることなので、名前欄へフォーカスを移す。
+                        newSetID = add(LayoutSet(name: "名称未設定"))
                     }
                     Button("いまの配置を保存") {
                         isCapturing = true
@@ -50,7 +56,10 @@ struct LayoutSetsTab: View {
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $isCapturing) {
+        .sheet(isPresented: $isCapturing, onDismiss: {
+            newSetID = capturedSetID
+            capturedSetID = nil
+        }) {
             CaptureSheet { desktop in
                 captureCurrentLayout(desktop: desktop)
             }
@@ -86,9 +95,14 @@ struct LayoutSetsTab: View {
 
     /// いまの配置を行にした「名称未設定」セットを足して開く。
     private func captureCurrentLayout(desktop: Int?) {
-        let set = LayoutSet(name: "名称未設定", rows: model.capture.capture(desktop: desktop))
+        capturedSetID = add(LayoutSet(name: "名称未設定", rows: model.capture.capture(desktop: desktop)))
+    }
+
+    /// セットを足して開く。足したセットの id を返す。
+    private func add(_ set: LayoutSet) -> UUID {
         store.add(set)
         expanded.insert(set.id)
+        return set.id
     }
 }
 
@@ -97,6 +111,8 @@ struct LayoutSetEditor: View {
     let set: LayoutSet
     let store: LayoutSetStore
     @Binding var isExpanded: Bool
+    /// 名前欄へフォーカスを移してほしいセット。自分の id なら、フォーカスを移して nil に戻す。
+    @Binding var nameFocusRequest: UUID?
     /// セットを消したあとに呼ぶ。HUD で消したことと戻し方を知らせる。
     var onDeleted: (LayoutSet) -> Void = { _ in }
 
@@ -193,6 +209,21 @@ struct LayoutSetEditor: View {
                 }
             }
         }
+        // 「セットを追加」の直後は、この行が画面に出たときに依頼が届いている。出た瞬間は名前欄がまだ窓に入っておらず、
+        // そこでフォーカスを頼むと、AppKit が先頭の文字欄（1 つ目のセットの名前）を選んでしまう。1 拍遅らせる。
+        .onAppear {
+            Task { @MainActor in focusNameIfRequested() }
+        }
+        // 「いまの配置を保存」は、シートが閉じたあとに依頼が届く。この行はもう窓に入っている。
+        .onChange(of: nameFocusRequest) { focusNameIfRequested() }
+    }
+
+    /// 追加したばかりのセットなら、名前欄へフォーカスを移す。フォーカスを受けた文字欄は中身を全選択にするので、
+    /// そのまま打てば「名称未設定」が置き換わる。
+    private func focusNameIfRequested() {
+        guard nameFocusRequest == set.id else { return }
+        isNameFocused = true
+        nameFocusRequest = nil
     }
 
     private var nameBorderOpacity: Double {
