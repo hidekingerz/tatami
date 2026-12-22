@@ -33,51 +33,81 @@ struct LayoutRunResult: Sendable {
         return placed.isEmpty ? "xmark.circle" : "exclamationmark.triangle"
     }
 
-    /// HUD の文言（§2.5）。
+    /// HUD に出す理由の数の上限。HUD は長くても 10 秒で消えるので、読み切れる量にする（funpon の「文言」）。
+    static let maxReasons = 2
+
+    /// HUD の文言（§2.5）。1 行目に結果、理由は 1 件ずつ改行する（funpon の「文言」）。
+    /// 理由が `maxReasons` を超えるときは、超えたぶんを「ほか N 件」と書く。
     var summary: String {
         let rowCount = rowCount
-        var parts: [String]
+        let name = HUDText.quoted(set.name)
+        let result: String
         if !cancelled.isEmpty {
-            parts = ["\(set.name) の適用を中止しました（\(placed.count) 件を配置済み）"]
+            result = "\(name)の適用を中止しました（\(placed.count) 件を配置済み）"
         } else {
-            guard rowCount > 0 else { return "\(set.name): 配置する行がありません" }
-            let count = placed.count == rowCount ? "\(rowCount) 件を配置" : "\(rowCount) 件中 \(placed.count) 件を配置"
-            parts = ["\(set.name): \(count)"]
+            guard rowCount > 0 else { return "\(name)に配置する行がありません" }
+            let count = placed.count == rowCount ? "\(rowCount) 件" : "\(rowCount) 件中 \(placed.count) 件"
+            result = "\(name)の \(count)を配置しました"
         }
         // 理由は行の順に並べる。1 行は skipped か failed のどちらか一方にしか入らない。
+        var reasons: [String] = []
         for row in set.rows {
             if let failure = failed.first(where: { $0.row.id == row.id }) {
-                parts.append(Self.message(for: failure.error, row: row))
+                reasons.append(Self.message(for: failure.error, row: row))
             } else if let skip = skipped.first(where: { $0.row.id == row.id }) {
-                parts.append(Self.message(for: skip.reason, appName: row.appName))
+                reasons.append(Self.message(for: skip.reason, appName: row.appName))
             }
         }
         if skippedDesktopMoves {
-            parts.append("デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
+            reasons.append("デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
         }
-        return parts.joined(separator: " ・ ")
+        return HUDText.lines(result: result, reasons: reasons, maxReasons: Self.maxReasons)
     }
 
     private static func message(for reason: SkipReason, appName: String) -> String {
-        switch reason {
-        case .appNotRunning: "\(appName) は起動していません"
-        case .noMatchingWindow: "\(appName) に合うウィンドウがありません"
-        case .fullScreen: "\(appName) はフルスクリーンです"
+        let app = HUDText.subject(appName)
+        return switch reason {
+        case .appNotRunning: "\(app)は起動していません"
+        case .noMatchingWindow: "\(app)に合うウィンドウがありません"
+        case .fullScreen: "\(app)はフルスクリーンです"
         }
     }
 
     private static func message(for error: any Error, row: LayoutRow) -> String {
-        let appName = row.appName
+        let app = HUDText.subject(row.appName)
         return switch error as? SpaceMoveError {
         case .shortcutDisabled(let desktop)?: "デスクトップ \(desktop) へ切り替えるショートカットがオフです"
-        case .modifiersHeld?: "修飾キーが押されたままだったので \(appName) を移動できませんでした"
-        case .windowNotOnScreen?: "\(appName) を前面に出せませんでした"
-        case .noGrabPoint?: "\(appName) を掴めませんでした（ウィンドウが隠れていないか確認）"
-        case .interrupted?: "マウスが動いたので \(appName) の移動を中止しました"
+        case .modifiersHeld?: "修飾キーが押されたままだったので \(app)を移動できませんでした"
+        case .windowNotOnScreen?: "\(app)を前面に出せませんでした"
+        case .noGrabPoint?: "\(app)を掴めませんでした（ウィンドウが隠れていないか確認）"
+        case .interrupted?: "マウスが動いたので \(app)の移動を中止しました"
         case .spaceDidNotChange(let desktop)?: "デスクトップ \(desktop) へ切り替わりませんでした"
-        case .windowLeftBehind?: row.desktop.map { "\(appName) をデスクトップ \($0) へ移せませんでした" } ?? "\(appName) を移せませんでした"
-        case .eventPostFailed?, .frameUnreadable?, nil: "\(appName) の配置に失敗しました"
+        case .windowLeftBehind?: row.desktop.map { "\(app)をデスクトップ \($0) へ移せませんでした" } ?? "\(app)を移せませんでした"
+        case .eventPostFailed?, .frameUnreadable?, nil: "\(app)の配置に失敗しました"
         }
+    }
+}
+
+/// HUD の文言の書き方（funpon の「文言」）。
+enum HUDText {
+    /// 利用者が付けた名前（セットなど）は「」で囲む。
+    static func quoted(_ name: String) -> String {
+        "「\(name)」"
+    }
+
+    /// アプリの名前は囲まない。英字で終わる名前は、続く日本語とのあいだに半角の空白を入れる。
+    static func subject(_ appName: String) -> String {
+        guard let last = appName.unicodeScalars.last, last.isASCII else { return appName }
+        return appName + " "
+    }
+
+    /// 1 行目に結果、理由は 1 件ずつ改行する。理由が maxReasons を超えるぶんは「ほか N 件」と書く。
+    static func lines(result: String, reasons: [String], maxReasons: Int) -> String {
+        var lines = [result] + reasons.prefix(maxReasons)
+        if reasons.count > maxReasons {
+            lines.append("ほか \(reasons.count - maxReasons) 件")
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -91,17 +121,18 @@ struct LayoutRunProgress: Equatable {
     /// デスクトップの移動がある。合成したマウス操作の途中でマウスが動くと、その行の移動が中止される。
     let movesDesktops: Bool
 
+    /// 1 行目に進み具合、案内は 1 件ずつ改行する（funpon の「文言」）。
     var message: String {
-        var text = "\(set.name) を適用中…"
+        var text = "\(HUDText.quoted(set.name))を適用中…"
         if total > 1 {
             text += "（\(min(done + 1, total)) / \(total)）"
         }
         if movesDesktops {
-            text += " ・ マウスを動かさずにお待ちください"
+            text += "\nマウスを動かさずに待ってください"
         }
         // 行と行の間でしか止めないので、次の行がないなら案内しない。
         if total > 1 {
-            text += " ・ esc で中止"
+            text += "\nesc で中止"
         }
         return text
     }

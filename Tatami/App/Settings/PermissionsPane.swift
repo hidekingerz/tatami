@@ -3,13 +3,15 @@ import Funpon
 import SwiftUI
 
 /// 設定の「権限」タブ。アクセシビリティの許可と、デスクトップの移動に要る Mission Control の前提 3 つの状態を並べる。
-/// 状態は fuda と同じく 1 秒おきに OS から読み直す。
+///
+/// 行は funpon の `StatusRow` で出し、文言は「項目名: 今の状態」と書く（funpon の「設定ウインドウのタブ」）。
+/// アクセシビリティの状態は、メニューバーのメニューと同じ観測できる状態（`TrustStatus`）を読む。
+/// Mission Control の設定は通知がないので、窓が前面にあるあいだ 1 秒おきに OS から読み直す。
 struct PermissionsPane: View {
     let model: AppModel
 
     @Environment(\.openURL) private var openURL
     @Environment(\.appearsActive) private var appearsActive
-    @State private var isTrusted = false
     /// Mission Control の自動並べ替え（mru-spaces）がオンか。
     @State private var rearrangesSpaces = false
     /// 「アプリケーションの切り替えで…スペースに切り替える」（workspaces-auto-swoosh）がオンか。
@@ -30,39 +32,38 @@ struct PermissionsPane: View {
     var body: some View {
         Form {
             Section("アクセシビリティ") {
-                HStack {
-                    statusIcon(isTrusted)
-                    Text(isTrusted ? "アクセシビリティ: 許可済み" : "アクセシビリティ: 未許可")
-                    Spacer()
-                    if !isTrusted {
-                        Button("システム設定を開く") { model.permission.openSystemSettings() }
+                // メニューバーのメニューと同じ文言にする
+                if model.trust.isTrusted {
+                    StatusRow(PermissionsText.trusted, state: .met)
+                } else {
+                    StatusRow(PermissionsText.untrusted, state: .unmet, actionLabel: "システム設定を開く") {
+                        model.permission.openSystemSettings()
                     }
                 }
                 caption("ウィンドウを動かすのに必要です")
             }
             Section("Mission Control") {
-                HStack(alignment: .top) {
-                    requirementIcon(!rearrangesSpaces)
-                    Text("「最新の使用状況に基づいて操作スペースを自動的に並べ替える」がオフ")
-                        .foregroundStyle(usesDesktops ? .primary : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    if rearrangesSpaces {
-                        Button("オフにする…") { isConfirmingDisable = true }
+                // 満たすべき条件（「〜がオフ」）ではなく、今の状態を書く。条件は節の補足に書く
+                if rearrangesSpaces {
+                    StatusRow(
+                        PermissionsText.rearranges(isOn: true), state: state(isMet: false), actionLabel: "オフにする…"
+                    ) {
+                        isConfirmingDisable = true
                     }
+                } else {
+                    StatusRow(PermissionsText.rearranges(isOn: false), state: state(isMet: true))
                 }
-                HStack(alignment: .top) {
-                    requirementIcon(switchesToAppSpace)
-                    Text("「アプリケーションの切り替えで、アプリケーションのウインドウが開いているスペースに切り替える」がオン")
-                        .foregroundStyle(usesDesktops ? .primary : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    if !switchesToAppSpace {
-                        Button("システム設定を開く") { open(Self.desktopSettingsURL) }
+                if switchesToAppSpace {
+                    StatusRow(PermissionsText.switchesSpace(isOn: true), state: state(isMet: true))
+                } else {
+                    StatusRow(
+                        PermissionsText.switchesSpace(isOn: false), state: state(isMet: false), actionLabel: "システム設定を開く"
+                    ) {
+                        open(Self.desktopSettingsURL)
                     }
                 }
                 desktopShortcutRow
-                caption("デスクトップの移動を使うときに必要です")
+                caption(PermissionsText.missionControlCaption)
             }
         }
         .funponSettingsForm(width: 520)
@@ -92,27 +93,15 @@ struct PermissionsPane: View {
 
     @ViewBuilder
     private var desktopShortcutRow: some View {
-        switch DesktopShortcutStatus.evaluate(used: usedDesktops, enabled: enabledDesktopShortcuts) {
+        let status = DesktopShortcutStatus.evaluate(used: usedDesktops, enabled: enabledDesktopShortcuts)
+        switch status {
         case .notUsed:
-            HStack {
-                Image(systemName: "minus.circle")
-                    .foregroundStyle(.secondary)
-                Text("「デスクトップ N へ切り替え」のショートカット: 使うセットがないので不要")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            StatusRow(PermissionsText.desktopShortcuts(status), state: .notNeeded)
         case .allEnabled:
-            HStack {
-                statusIcon(true)
-                Text("「デスクトップ N へ切り替え」のショートカットが有効")
-            }
-        case .missing(let desktops):
-            HStack(alignment: .top) {
-                statusIcon(false)
-                Text("デスクトップ \(desktops.map(String.init).joined(separator: "、")) へ切り替えるショートカットがオフ")
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("システム設定を開く") { open(Self.keyboardShortcutsURL) }
+            StatusRow(PermissionsText.desktopShortcuts(status), state: .met)
+        case .missing:
+            StatusRow(PermissionsText.desktopShortcuts(status), state: .unmet, actionLabel: "システム設定を開く") {
+                open(Self.keyboardShortcutsURL)
             }
         }
     }
@@ -120,23 +109,13 @@ struct PermissionsPane: View {
     /// デスクトップを使うセットがあるか。なければ Mission Control の前提は判定しない。
     private var usesDesktops: Bool { !usedDesktops.isEmpty }
 
-    /// Mission Control の前提のアイコン。デスクトップを使わないなら、満たしていなくても灰色の「−」にする。
-    @ViewBuilder
-    private func requirementIcon(_ isMet: Bool) -> some View {
+    /// Mission Control の前提の状態。デスクトップを使わないなら、満たしていなくても「今は要らない」にする。
+    private func state(isMet: Bool) -> StatusRow.State {
         switch RequirementStatus.evaluate(isMet: isMet, isNeeded: usesDesktops) {
-        case .notNeeded:
-            Image(systemName: "minus.circle")
-                .foregroundStyle(.secondary)
-        case .met:
-            statusIcon(true)
-        case .unmet:
-            statusIcon(false)
+        case .notNeeded: .notNeeded
+        case .met: .met
+        case .unmet: .unmet
         }
-    }
-
-    private func statusIcon(_ ok: Bool) -> some View {
-        Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-            .foregroundStyle(ok ? .green : .red)
     }
 
     private func caption(_ text: String) -> some View {
@@ -149,9 +128,8 @@ struct PermissionsPane: View {
         if let url { openURL(url) }
     }
 
-    /// 権限と OS 側の設定を読み直す。
+    /// OS 側の設定を読み直す。アクセシビリティの状態は `TrustStatus` が追いつくので、ここでは OS に聞かない。
     private func refresh() {
-        isTrusted = model.permission.isTrusted
         rearrangesSpaces = model.dockPreferences.rearrangesSpacesAutomatically
         switchesToAppSpace = model.dockPreferences.switchesToAppSpace
         enabledDesktopShortcuts = Set(LayoutRow.desktopRange.filter {
@@ -168,4 +146,31 @@ struct PermissionsPane: View {
         }
         refresh()
     }
+}
+
+/// 権限タブの行の文言。「項目名: 今の状態」と書く。
+enum PermissionsText {
+    static let trusted = "アクセシビリティ権限: 許可済み"
+    static let untrusted = "アクセシビリティ権限: 未許可"
+
+    /// システム設定での項目名をそのまま引く。利用者がシステム設定で同じ文字を探せるように。
+    static func rearranges(isOn: Bool) -> String {
+        "「最新の使用状況に基づいて操作スペースを自動的に並べ替える」: \(isOn ? "オン" : "オフ")"
+    }
+
+    static func switchesSpace(isOn: Bool) -> String {
+        "「アプリケーションの切り替えで、アプリケーションのウインドウが開いているスペースに切り替える」: \(isOn ? "オン" : "オフ")"
+    }
+
+    static func desktopShortcuts(_ status: DesktopShortcutStatus) -> String {
+        switch status {
+        case .notUsed: "「デスクトップ N へ切り替え」のショートカット: 使うセットがないので不要"
+        case .allEnabled: "「デスクトップ N へ切り替え」のショートカット: オン"
+        case .missing(let desktops):
+            "「デスクトップ \(desktops.map(String.init).joined(separator: "、")) へ切り替え」のショートカット: オフ"
+        }
+    }
+
+    /// 満たすべき条件は、行ではなく補足に書く。
+    static let missionControlCaption = "デスクトップの移動を使うときに必要です。1 つ目はオフ、2 つ目はオン、ショートカットはオンにします。"
 }

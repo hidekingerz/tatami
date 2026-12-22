@@ -46,10 +46,10 @@ struct LayoutSetRunnerSymbolTests {
     }
 
     @Test func 付いてこなかったら移せなかったデスクトップを書く() {
-        #expect(failedResult(.windowLeftBehind).summary == "s: 1 件中 0 件を配置 ・ A をデスクトップ 2 へ移せませんでした")
+        #expect(failedResult(.windowLeftBehind).summary == "「s」の 1 件中 0 件を配置しました\nA をデスクトップ 2 へ移せませんでした")
     }
 
     @Test func 掴めなかったら確かめることを書く() {
-        #expect(failedResult(.noGrabPoint).summary == "s: 1 件中 0 件を配置 ・ A を掴めませんでした（ウィンドウが隠れていないか確認）")
+        #expect(failedResult(.noGrabPoint).summary == "「s」の 1 件中 0 件を配置しました\nA を掴めませんでした（ウィンドウが隠れていないか確認）")
     }
 }
