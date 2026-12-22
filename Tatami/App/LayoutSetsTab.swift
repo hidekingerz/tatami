@@ -207,8 +207,12 @@ struct LayoutSetEditor: View {
                 }
             }
         }
-        // 追加した直後は、この行が画面に出たときに依頼が届いている。
-        .onAppear { focusNameIfRequested() }
+        // 「セットを追加」の直後は、この行が画面に出たときに依頼が届いている。出た瞬間は名前欄がまだ窓に入っておらず、
+        // そこでフォーカスを頼むと、AppKit が先頭の文字欄（1 つ目のセットの名前）を選んでしまう。1 拍遅らせる。
+        .onAppear {
+            Task { @MainActor in focusNameIfRequested() }
+        }
+        // 「いまの配置を保存」は、シートが閉じたあとに依頼が届く。この行はもう窓に入っている。
         .onChange(of: nameFocusRequest) { focusNameIfRequested() }
     }
 
