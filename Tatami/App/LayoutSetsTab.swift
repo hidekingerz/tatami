@@ -157,9 +157,15 @@ struct LayoutSetEditor: View {
                         deleteRow(row)
                     }
                 )
-            }
-            .onMove { offsets, destination in
-                edit { set in set.rows.move(fromOffsets: offsets, toOffset: destination) }
+                // 行の順は適用する順。
+                .contextMenu {
+                    Button("上へ移動") { moveRow(row, by: -1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: -1))
+                    Button("下へ移動") { moveRow(row, by: 1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: 1))
+                    Divider()
+                    Button("行を削除", role: .destructive) { deleteRow(row) }
+                }
             }
             HStack {
                 Button {
@@ -203,7 +209,13 @@ struct LayoutSetEditor: View {
                         ShortcutCatalog.validate($0, for: set.shortcutName, sets: store.sets)
                     }
             }
+            // セットの並び順は、メニューバーのメニューとピッカーの並び順になる。
             .contextMenu {
+                Button("上へ移動") { store.move(id: set.id, by: -1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: -1))
+                Button("下へ移動") { store.move(id: set.id, by: 1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: 1))
+                Divider()
                 Button("セットを削除", role: .destructive) {
                     deleteSet()
                 }
@@ -236,6 +248,11 @@ struct LayoutSetEditor: View {
     private func deleteSet() {
         guard let removed = store.removeUndoably(id: set.id, undoManager: undoManager) else { return }
         onDeleted(removed)
+    }
+
+    /// 行を 1 つ上（-1）か下（1）へ動かす。端より外へは動かない。
+    private func moveRow(_ row: LayoutRow, by delta: Int) {
+        edit { set in set.rows.move(id: row.id, by: delta) }
     }
 
     /// 行を消し、⌘Z で同じ位置に戻せるようにする。

@@ -36,6 +36,32 @@ final class LayoutSetStoreTests {
         #expect(undo.canUndo)
     }
 
+    @Test func セットを1つ分動かすと保存し変更を知らせる() {
+        let store = LayoutSetStore(defaults: defaults)
+        let a = LayoutSet(name: "作業"), b = LayoutSet(name: "連絡"), c = LayoutSet(name: "会議")
+        [a, b, c].forEach(store.add)
+        var notified: [[LayoutSet]] = []
+        store.onChange = { notified.append($0) }
+
+        store.move(id: c.id, by: -1)
+        #expect(store.sets == [a, c, b])
+        #expect(notified == [[a, c, b]])
+        #expect(LayoutSetStore(defaults: defaults).sets == [a, c, b])
+    }
+
+    @Test func 端のセットを外へ動かしても何も変わらず知らせもしない() {
+        let store = LayoutSetStore(defaults: defaults)
+        let a = LayoutSet(name: "作業"), b = LayoutSet(name: "連絡")
+        [a, b].forEach(store.add)
+        var notified = 0
+        store.onChange = { _ in notified += 1 }
+
+        store.move(id: a.id, by: -1)
+        store.move(id: b.id, by: 1)
+        #expect(store.sets == [a, b])
+        #expect(notified == 0)
+    }
+
     @Test func ないセットの取り消せる削除は何もしない() {
         let store = LayoutSetStore(defaults: defaults)
         let undo = UndoManager()

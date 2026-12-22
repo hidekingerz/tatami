@@ -97,6 +97,13 @@ final class LayoutSetStore {
     /// 編集メニューの「取り消す」に出る名前。
     static let deleteActionName = "セットの削除"
 
+    /// セットを delta だけ動かす（-1 で 1 つ上、1 で 1 つ下）。並び順は、メニューバーのメニューとピッカーの並び順になる。
+    /// 端より外へは動かさず、そのときは保存も通知もしない。
+    func move(id: UUID, by delta: Int) {
+        guard sets.move(id: id, by: delta) else { return }
+        commit()
+    }
+
     func move(fromOffsets: IndexSet, toOffset: Int) {
         sets.move(fromOffsets: fromOffsets, toOffset: toOffset)
         commit()
