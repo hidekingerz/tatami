@@ -2,6 +2,7 @@
 import AppKit
 import KeyboardShortcuts
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 設定画面の「セット」タブ。セットの一覧と編集を並べる。Mission Control の前提の確認は「権限」タブにある。
 ///
@@ -242,6 +243,10 @@ enum LayoutRowColumns {
 struct LayoutRowEditor: View {
     /// アプリの Picker で「bundle identifier を入力…」を表す tag。bundle identifier と重ならない値にする。
     private static let customBundleIDTag = "\u{0}custom"
+    /// アプリの Picker で「ほかのアプリを選ぶ…」を表す tag。
+    private static let chooseAppTag = "\u{0}choose"
+    /// ファイル選択を最初に開くフォルダ。
+    private static let applicationsFolder = URL(filePath: "/Applications", directoryHint: .isDirectory)
 
     let row: LayoutRow
     let showsDuplicateHint: Bool
@@ -249,6 +254,7 @@ struct LayoutRowEditor: View {
     let onDelete: () -> Void
 
     @State private var isEnteringBundleID = false
+    @State private var isChoosingApp = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -305,6 +311,24 @@ struct LayoutRowEditor: View {
         }
         .foregroundStyle(row.isEffective ? .primary : .secondary)
         .padding(.vertical, 2)
+        // 起動していないアプリは、/Applications から名前で選ぶ。
+        .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
+            guard case .success(let url) = result else { return }
+            choose(appAt: url)
+        }
+        .fileDialogDefaultDirectory(Self.applicationsFolder)
+    }
+
+    /// ファイル選択で選んだアプリを行に入れる。bundle identifier を読めないものは、ビープを鳴らして何もしない。
+    private func choose(appAt url: URL) {
+        guard let app = ChosenApp(url: url) else {
+            NSSound.beep()
+            return
+        }
+        var updated = row
+        updated.bundleIdentifier = app.bundleIdentifier
+        updated.appName = app.name
+        onChange(updated)
     }
 
     /// 利用者がすることがある注意書き。直す欄（アプリのメニュー）の真下に、注意のアイコンと通常の色の文字で出す。
@@ -345,6 +369,10 @@ struct LayoutRowEditor: View {
         return Picker("アプリ", selection: Binding(
             get: { row.bundleIdentifier },
             set: { id in
+                if id == Self.chooseAppTag {
+                    isChoosingApp = true
+                    return
+                }
                 if id == Self.customBundleIDTag {
                     isEnteringBundleID = true
                     return
@@ -364,6 +392,8 @@ struct LayoutRowEditor: View {
                 Text(app.name).tag(app.bundleID)
             }
             Divider()
+            // 起動していないアプリは、まず名前で選ばせる。ファイル選択で選べないものだけ、ID を手で入れる。
+            Text("ほかのアプリを選ぶ…").tag(Self.chooseAppTag)
             Text("bundle identifier を入力…").tag(Self.customBundleIDTag)
         }
         .labelsHidden()
@@ -439,7 +469,7 @@ struct LayoutRowEditor: View {
             return name
         }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            return ChosenApp.displayName(at: url)
         }
         return bundleID
     }
