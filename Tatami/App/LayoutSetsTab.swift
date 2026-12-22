@@ -137,6 +137,11 @@ struct LayoutSetEditor: View {
                     },
                     onDelete: {
                         deleteRow(row)
+                    },
+                    canMoveUp: set.rows.canMove(id: row.id, by: -1),
+                    canMoveDown: set.rows.canMove(id: row.id, by: 1),
+                    onMove: { delta in
+                        edit { set in set.rows.move(id: row.id, by: delta) }
                     }
                 )
             }
@@ -185,7 +190,13 @@ struct LayoutSetEditor: View {
                         ShortcutCatalog.validate($0, for: set.shortcutName, sets: store.sets)
                     }
             }
+            // セットの並び順は、メニューバーのメニューとピッカーの並び順になる。
             .contextMenu {
+                Button("上へ移動") { store.move(id: set.id, by: -1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: -1))
+                Button("下へ移動") { store.move(id: set.id, by: 1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: 1))
+                Divider()
                 Button("セットを削除", role: .destructive) {
                     deleteSet()
                 }
@@ -246,6 +257,11 @@ struct LayoutRowEditor: View {
     let showsDuplicateHint: Bool
     let onChange: (LayoutRow) -> Void
     let onDelete: () -> Void
+    /// セットの中で、この行を 1 つ上や下へ動かせるか。先頭の行は上へ、末尾の行は下へ動かせない。
+    var canMoveUp = false
+    var canMoveDown = false
+    /// 行を動かす（-1 で 1 つ上、1 で 1 つ下）。行の順は適用する順で、重なる区画ではあとの行の窓が手前に来る。
+    var onMove: (Int) -> Void = { _ in }
 
     @State private var isEnteringBundleID = false
 
@@ -300,6 +316,14 @@ struct LayoutRowEditor: View {
         }
         .foregroundStyle(row.isNoOp ? .secondary : .primary)
         .padding(.vertical, 2)
+        .contextMenu {
+            Button("上へ移動") { onMove(-1) }
+                .disabled(!canMoveUp)
+            Button("下へ移動") { onMove(1) }
+                .disabled(!canMoveDown)
+            Divider()
+            Button("行を削除", role: .destructive, action: onDelete)
+        }
     }
 
     private func hint(_ text: String) -> some View {
