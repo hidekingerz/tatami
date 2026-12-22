@@ -137,6 +137,12 @@ extension SnapCommand.Category {
         SnapCommand.allCases.filter { $0.category == self }
     }
 
+    /// キーで使えるコマンドの数。オンで、かつキーを割り当てているものを数える。
+    /// オンでもキーがなければ押せず、オフならキーが残っていても効かない。
+    func inUseCount(isEnabled: (SnapCommand) -> Bool, hasShortcut: (SnapCommand) -> Bool) -> Int {
+        commands.filter { isEnabled($0) && hasShortcut($0) }.count
+    }
+
     /// このカテゴリの区画。各コマンドの先頭の区画で、ループ系は半分の区画になる。27 区画がちょうど 1 回ずつ現れる。
     var actions: [SnapAction] {
         commands.map { $0.sequence[0] }

@@ -32,6 +32,16 @@ struct SnapCommandTests {
         #expect(SnapCommand.Category.size.commands == [.maximize, .maximizeHeight, .maximizeWidth, .center])
     }
 
+    /// 見出しの「N / M を使用中」の N。オンでもキーがなければ押せないので数えない。オフならキーが残っていても数えない。
+    @Test func 使用中はオンでキーを割り当てたコマンドだけを数える() {
+        let enabled: Set<SnapCommand> = [.leftThird, .centerThird, .rightThird]
+        let withShortcut: Set<SnapCommand> = [.leftThird, .rightThird, .leftTwoThirds]
+        let count = SnapCommand.Category.thirds.inUseCount(
+            isEnabled: enabled.contains, hasShortcut: withShortcut.contains
+        )
+        #expect(count == 2)
+    }
+
     @Test func 既定で有効なのはMVPの8コマンドだけ() {
         let enabled = SnapCommand.allCases.filter(\.isEnabledByDefault)
         #expect(Set(enabled) == [

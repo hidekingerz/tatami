@@ -2,6 +2,7 @@
 import AppKit
 import KeyboardShortcuts
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 設定画面の「セット」タブ。セットの一覧と編集を並べる。Mission Control の前提の確認は「権限」タブにある。
 ///
@@ -13,6 +14,11 @@ struct LayoutSetsTab: View {
     /// 展開しているセット。
     @State private var expanded: Set<UUID> = []
     @State private var isCapturing = false
+    /// 追加したばかりのセット。そのセットの名前欄がフォーカスを取ったら nil に戻る。
+    @State private var newSetID: UUID?
+    /// 「いまの配置を保存」のシートで足したセット。シートが閉じてから `newSetID` に移す
+    /// （シートが出ているあいだは、設定ウインドウの文字欄がフォーカスを取れないため）。
+    @State private var capturedSetID: UUID?
 
     init(model: AppModel) {
         self.model = model
@@ -28,7 +34,9 @@ struct LayoutSetsTab: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(store.sets) { set in
-                    LayoutSetEditor(set: set, store: store, isExpanded: expansion(for: set.id)) { deleted in
+                    LayoutSetEditor(
+                        set: set, store: store, isExpanded: expansion(for: set.id), nameFocusRequest: $newSetID
+                    ) { deleted in
                         model.hud.show(deleted.deletedMessage, symbolName: "trash")
                     }
                 }
@@ -37,9 +45,8 @@ struct LayoutSetsTab: View {
             Section {
                 HStack {
                     Button("セットを追加") {
-                        let set = LayoutSet(name: "名称未設定")
-                        store.add(set)
-                        expanded.insert(set.id)
+                        // 追加した直後にすることは名前を付けることなので、名前欄へフォーカスを移す。
+                        newSetID = add(LayoutSet(name: "名称未設定"))
                     }
                     Button("いまの配置を保存") {
                         isCapturing = true
@@ -49,7 +56,10 @@ struct LayoutSetsTab: View {
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $isCapturing) {
+        .sheet(isPresented: $isCapturing, onDismiss: {
+            newSetID = capturedSetID
+            capturedSetID = nil
+        }) {
             CaptureSheet { desktop in
                 captureCurrentLayout(desktop: desktop)
             }
@@ -85,9 +95,14 @@ struct LayoutSetsTab: View {
 
     /// いまの配置を行にした「名称未設定」セットを足して開く。
     private func captureCurrentLayout(desktop: Int?) {
-        let set = LayoutSet(name: "名称未設定", rows: model.capture.capture(desktop: desktop))
+        capturedSetID = add(LayoutSet(name: "名称未設定", rows: model.capture.capture(desktop: desktop)))
+    }
+
+    /// セットを足して開く。足したセットの id を返す。
+    private func add(_ set: LayoutSet) -> UUID {
         store.add(set)
         expanded.insert(set.id)
+        return set.id
     }
 }
 
@@ -96,6 +111,8 @@ struct LayoutSetEditor: View {
     let set: LayoutSet
     let store: LayoutSetStore
     @Binding var isExpanded: Bool
+    /// 名前欄へフォーカスを移してほしいセット。自分の id なら、フォーカスを移して nil に戻す。
+    @Binding var nameFocusRequest: UUID?
     /// セットを消したあとに呼ぶ。HUD で消したことと戻し方を知らせる。
     var onDeleted: (LayoutSet) -> Void = { _ in }
 
@@ -105,8 +122,9 @@ struct LayoutSetEditor: View {
     @FocusState private var isNameFocused: Bool
 
     /// 同じアプリの行が 2 つ以上あり、どれもタイトルで絞り込んでいない bundle identifier。
+    /// アプリが未選択の行どうしは、同じアプリとして数えない。
     private var ambiguousBundleIDs: Set<String> {
-        let groups = Dictionary(grouping: set.rows, by: \.bundleIdentifier)
+        let groups = Dictionary(grouping: set.rows.filter(\.hasApp), by: \.bundleIdentifier)
         return Set(groups.filter { $0.value.count >= 2 && $0.value.allSatisfy(\.titleFilter.isEmpty) }.keys)
     }
 
@@ -139,9 +157,15 @@ struct LayoutSetEditor: View {
                         deleteRow(row)
                     }
                 )
-            }
-            .onMove { offsets, destination in
-                edit { set in set.rows.move(fromOffsets: offsets, toOffset: destination) }
+                // 行の順は適用する順。
+                .contextMenu {
+                    Button("上へ移動") { moveRow(row, by: -1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: -1))
+                    Button("下へ移動") { moveRow(row, by: 1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: 1))
+                    Divider()
+                    Button("行を削除", role: .destructive) { deleteRow(row) }
+                }
             }
             HStack {
                 Button {
@@ -163,7 +187,7 @@ struct LayoutSetEditor: View {
         } label: {
             HStack(spacing: 10) {
                 // セット全体の区画を 1 枚の画面に重ねた図。ピッカーと同じ絵で、閉じていても中身の見当が付く。
-                RegionGlyph(actions: set.rows.compactMap(\.action))
+                RegionGlyph(actions: set.effectiveRows.compactMap(\.action))
                     .size(width: 32, height: 20)
                 TextField("セット名", text: Binding(
                     get: { set.name },
@@ -185,12 +209,33 @@ struct LayoutSetEditor: View {
                         ShortcutCatalog.validate($0, for: set.shortcutName, sets: store.sets)
                     }
             }
+            // セットの並び順は、メニューバーのメニューとピッカーの並び順になる。
             .contextMenu {
+                Button("上へ移動") { store.move(id: set.id, by: -1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: -1))
+                Button("下へ移動") { store.move(id: set.id, by: 1) }
+                    .disabled(!store.sets.canMove(id: set.id, by: 1))
+                Divider()
                 Button("セットを削除", role: .destructive) {
                     deleteSet()
                 }
             }
         }
+        // 「セットを追加」の直後は、この行が画面に出たときに依頼が届いている。出た瞬間は名前欄がまだ窓に入っておらず、
+        // そこでフォーカスを頼むと、AppKit が先頭の文字欄（1 つ目のセットの名前）を選んでしまう。1 拍遅らせる。
+        .onAppear {
+            Task { @MainActor in focusNameIfRequested() }
+        }
+        // 「いまの配置を保存」は、シートが閉じたあとに依頼が届く。この行はもう窓に入っている。
+        .onChange(of: nameFocusRequest) { focusNameIfRequested() }
+    }
+
+    /// 追加したばかりのセットなら、名前欄へフォーカスを移す。フォーカスを受けた文字欄は中身を全選択にするので、
+    /// そのまま打てば「名称未設定」が置き換わる。
+    private func focusNameIfRequested() {
+        guard nameFocusRequest == set.id else { return }
+        isNameFocused = true
+        nameFocusRequest = nil
     }
 
     private var nameBorderOpacity: Double {
@@ -203,6 +248,11 @@ struct LayoutSetEditor: View {
     private func deleteSet() {
         guard let removed = store.removeUndoably(id: set.id, undoManager: undoManager) else { return }
         onDeleted(removed)
+    }
+
+    /// 行を 1 つ上（-1）か下（1）へ動かす。端より外へは動かない。
+    private func moveRow(_ row: LayoutRow, by delta: Int) {
+        edit { set in set.rows.move(id: row.id, by: delta) }
     }
 
     /// 行を消し、⌘Z で同じ位置に戻せるようにする。
@@ -241,6 +291,10 @@ enum LayoutRowColumns {
 struct LayoutRowEditor: View {
     /// アプリの Picker で「bundle identifier を入力…」を表す tag。bundle identifier と重ならない値にする。
     private static let customBundleIDTag = "\u{0}custom"
+    /// アプリの Picker で「ほかのアプリを選ぶ…」を表す tag。
+    private static let chooseAppTag = "\u{0}choose"
+    /// ファイル選択を最初に開くフォルダ。
+    private static let applicationsFolder = URL(filePath: "/Applications", directoryHint: .isDirectory)
 
     let row: LayoutRow
     let showsDuplicateHint: Bool
@@ -248,6 +302,7 @@ struct LayoutRowEditor: View {
     let onDelete: () -> Void
 
     @State private var isEnteringBundleID = false
+    @State private var isChoosingApp = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -291,15 +346,50 @@ struct LayoutRowEditor: View {
                 .help("行を削除（⌘Z で元に戻せます）")
                 .accessibilityLabel("行を削除")
             }
-            if row.isNoOp {
-                hint("区画もデスクトップも変えないので、この行は何もしません")
+            if let editorHint = row.editorHint {
+                if editorHint.needsAction {
+                    attention(editorHint.message)
+                } else {
+                    hint(editorHint.message)
+                }
             }
             if showsDuplicateHint {
                 hint("同じアプリが複数あります。区別するならタイトルで絞り込んでください。")
             }
         }
-        .foregroundStyle(row.isNoOp ? .secondary : .primary)
+        .foregroundStyle(row.isEffective ? .primary : .secondary)
         .padding(.vertical, 2)
+        // 起動していないアプリは、/Applications から名前で選ぶ。
+        .fileImporter(isPresented: $isChoosingApp, allowedContentTypes: [.application]) { result in
+            guard case .success(let url) = result else { return }
+            choose(appAt: url)
+        }
+        .fileDialogDefaultDirectory(Self.applicationsFolder)
+    }
+
+    /// ファイル選択で選んだアプリを行に入れる。bundle identifier を読めないものは、ビープを鳴らして何もしない。
+    private func choose(appAt url: URL) {
+        guard let app = ChosenApp(url: url) else {
+            NSSound.beep()
+            return
+        }
+        var updated = row
+        updated.bundleIdentifier = app.bundleIdentifier
+        updated.appName = app.name
+        onChange(updated)
+    }
+
+    /// 利用者がすることがある注意書き。直す欄（アプリのメニュー）の真下に、注意のアイコンと通常の色の文字で出す。
+    /// 行は効かないあいだ灰色になるので、文字の色を primary に戻す。
+    private func attention(_ text: String) -> some View {
+        Label {
+            Text(text)
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+        }
+        .font(.callout)
     }
 
     private func hint(_ text: String) -> some View {
@@ -327,6 +417,10 @@ struct LayoutRowEditor: View {
         return Picker("アプリ", selection: Binding(
             get: { row.bundleIdentifier },
             set: { id in
+                if id == Self.chooseAppTag {
+                    isChoosingApp = true
+                    return
+                }
                 if id == Self.customBundleIDTag {
                     isEnteringBundleID = true
                     return
@@ -346,6 +440,8 @@ struct LayoutRowEditor: View {
                 Text(app.name).tag(app.bundleID)
             }
             Divider()
+            // 起動していないアプリは、まず名前で選ばせる。ファイル選択で選べないものだけ、ID を手で入れる。
+            Text("ほかのアプリを選ぶ…").tag(Self.chooseAppTag)
             Text("bundle identifier を入力…").tag(Self.customBundleIDTag)
         }
         .labelsHidden()
@@ -421,7 +517,7 @@ struct LayoutRowEditor: View {
             return name
         }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            return ChosenApp.displayName(at: url)
         }
         return bundleID
     }

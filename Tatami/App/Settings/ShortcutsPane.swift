@@ -11,34 +11,51 @@ struct ShortcutsPane: View {
     /// コマンドのキーが、セットのキーと重ならないかを確かめるのに使う。
     let layoutSets: LayoutSetStore
 
+    /// キーを記録したり消したりするたびに増やす。キーの割り当ては観測できないので、これで見出しの数を描き直す。
+    @State private var shortcutRevision = 0
+
     var body: some View {
         ScrollViewReader { proxy in
             Form {
+                // トグルが何を切り替えるかは、27 行を読む前に知らせる。
+                Section {
+                    Text("オフのコマンドはキーを登録しないので、他のアプリの同じキーを奪いません")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(SnapCommand.Category.allCases, id: \.self) { category in
                     Section {
                         ForEach(category.commands, id: \.self) { command in
-                            CommandRow(command: command, settings: settings, favorites: favorites, layoutSets: layoutSets)
+                            CommandRow(
+                                command: command, settings: settings, favorites: favorites, layoutSets: layoutSets,
+                                onShortcutChange: { shortcutRevision += 1 }
+                            )
                         }
                     } header: {
                         HStack {
                             Text(category.title)
                             Spacer()
-                            Text("\(category.commands.filter(settings.isEnabled).count) / \(category.commands.count) を使用中")
+                            Text("\(inUseCount(of: category)) / \(category.commands.count) を使用中")
                                 .foregroundStyle(.secondary)
                         }
                     }
                     .id(category)
-                }
-                Section {
-                    Text("オフのコマンドはキーを登録しないので、他のアプリの同じキーを奪いません")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
             .onAppear { scrollToPendingCategory(proxy) }
             .onChange(of: navigation.pendingCategory) { scrollToPendingCategory(proxy) }
         }
+    }
+
+    /// キーで使えるコマンドの数（オンで、かつキーあり）。
+    private func inUseCount(of category: SnapCommand.Category) -> Int {
+        // 読むだけで、キーが変わったときの描き直しの対象になる。
+        _ = shortcutRevision
+        return category.inUseCount(
+            isEnabled: settings.isEnabled,
+            hasShortcut: { KeyboardShortcuts.getShortcut(for: $0.shortcutName) != nil }
+        )
     }
 
     /// ピッカーから指定されたカテゴリの見出しへ移り、指定を消費する。
@@ -64,6 +81,8 @@ struct CommandRow: View {
     let settings: CommandSettings
     let favorites: FavoriteRegions
     let layoutSets: LayoutSetStore
+    /// キーを記録したか消したあとに呼ぶ。見出しの「使用中」の数を描き直させる。
+    var onShortcutChange: () -> Void = {}
 
     var body: some View {
         let isOn = settings.isEnabled(command)
@@ -104,6 +123,8 @@ struct CommandRow: View {
                 if CommandRow.turnsOn(afterRecording: shortcut != nil, isOn: settings.isEnabled(command)) {
                     settings.setEnabled(true, for: command)
                 }
+                // 見出しの「使用中」の数を描き直させる
+                onShortcutChange()
             }
                 .shortcutValidation {
                     ShortcutCatalog.validate($0, for: command.shortcutName, sets: layoutSets.sets)
