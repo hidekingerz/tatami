@@ -137,13 +137,17 @@ struct LayoutSetEditor: View {
                     },
                     onDelete: {
                         deleteRow(row)
-                    },
-                    canMoveUp: set.rows.canMove(id: row.id, by: -1),
-                    canMoveDown: set.rows.canMove(id: row.id, by: 1),
-                    onMove: { delta in
-                        edit { set in set.rows.move(id: row.id, by: delta) }
                     }
                 )
+                // 行の順は適用する順で、重なる区画ではあとの行の窓が手前に来る。
+                .contextMenu {
+                    Button("上へ移動") { moveRow(row, by: -1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: -1))
+                    Button("下へ移動") { moveRow(row, by: 1) }
+                        .disabled(!set.rows.canMove(id: row.id, by: 1))
+                    Divider()
+                    Button("行を削除", role: .destructive) { deleteRow(row) }
+                }
             }
             .onMove { offsets, destination in
                 edit { set in set.rows.move(fromOffsets: offsets, toOffset: destination) }
@@ -216,6 +220,11 @@ struct LayoutSetEditor: View {
         onDeleted(removed)
     }
 
+    /// 行を 1 つ上（-1）か下（1）へ動かす。端より外へは動かない。
+    private func moveRow(_ row: LayoutRow, by delta: Int) {
+        edit { set in set.rows.move(id: row.id, by: delta) }
+    }
+
     /// 行を消し、⌘Z で同じ位置に戻せるようにする。
     private func deleteRow(_ row: LayoutRow) {
         guard let index = store.set(id: set.id)?.rows.firstIndex(where: { $0.id == row.id }) else { return }
@@ -257,11 +266,6 @@ struct LayoutRowEditor: View {
     let showsDuplicateHint: Bool
     let onChange: (LayoutRow) -> Void
     let onDelete: () -> Void
-    /// セットの中で、この行を 1 つ上や下へ動かせるか。先頭の行は上へ、末尾の行は下へ動かせない。
-    var canMoveUp = false
-    var canMoveDown = false
-    /// 行を動かす（-1 で 1 つ上、1 で 1 つ下）。行の順は適用する順で、重なる区画ではあとの行の窓が手前に来る。
-    var onMove: (Int) -> Void = { _ in }
 
     @State private var isEnteringBundleID = false
 
@@ -316,14 +320,6 @@ struct LayoutRowEditor: View {
         }
         .foregroundStyle(row.isNoOp ? .secondary : .primary)
         .padding(.vertical, 2)
-        .contextMenu {
-            Button("上へ移動") { onMove(-1) }
-                .disabled(!canMoveUp)
-            Button("下へ移動") { onMove(1) }
-                .disabled(!canMoveDown)
-            Divider()
-            Button("行を削除", role: .destructive, action: onDelete)
-        }
     }
 
     private func hint(_ text: String) -> some View {
