@@ -105,8 +105,9 @@ struct LayoutSetEditor: View {
     @FocusState private var isNameFocused: Bool
 
     /// 同じアプリの行が 2 つ以上あり、どれもタイトルで絞り込んでいない bundle identifier。
+    /// アプリが未選択の行どうしは、同じアプリとして数えない。
     private var ambiguousBundleIDs: Set<String> {
-        let groups = Dictionary(grouping: set.rows, by: \.bundleIdentifier)
+        let groups = Dictionary(grouping: set.rows.filter(\.hasApp), by: \.bundleIdentifier)
         return Set(groups.filter { $0.value.count >= 2 && $0.value.allSatisfy(\.titleFilter.isEmpty) }.keys)
     }
 
@@ -163,7 +164,7 @@ struct LayoutSetEditor: View {
         } label: {
             HStack(spacing: 10) {
                 // セット全体の区画を 1 枚の画面に重ねた図。ピッカーと同じ絵で、閉じていても中身の見当が付く。
-                RegionGlyph(actions: set.rows.compactMap(\.action))
+                RegionGlyph(actions: set.effectiveRows.compactMap(\.action))
                     .size(width: 32, height: 20)
                 TextField("セット名", text: Binding(
                     get: { set.name },
@@ -291,15 +292,32 @@ struct LayoutRowEditor: View {
                 .help("行を削除（⌘Z で元に戻せます）")
                 .accessibilityLabel("行を削除")
             }
-            if row.isNoOp {
-                hint("区画もデスクトップも変えないので、この行は何もしません")
+            if let editorHint = row.editorHint {
+                if editorHint.needsAction {
+                    attention(editorHint.message)
+                } else {
+                    hint(editorHint.message)
+                }
             }
             if showsDuplicateHint {
                 hint("同じアプリが複数あります。区別するならタイトルで絞り込んでください。")
             }
         }
-        .foregroundStyle(row.isNoOp ? .secondary : .primary)
+        .foregroundStyle(row.isEffective ? .primary : .secondary)
         .padding(.vertical, 2)
+    }
+
+    /// 利用者がすることがある注意書き。直す欄（アプリのメニュー）の真下に、注意のアイコンと通常の色の文字で出す。
+    /// 行は効かないあいだ灰色になるので、文字の色を primary に戻す。
+    private func attention(_ text: String) -> some View {
+        Label {
+            Text(text)
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor)
+        }
+        .font(.callout)
     }
 
     private func hint(_ text: String) -> some View {

@@ -45,6 +45,14 @@ struct LayoutSetPlannerTests {
         #expect(plan.skipped[0].row == set.rows[2])
     }
 
+    /// アプリが未選択の行は、何もしない行と同じく照合しない。HUD に「 は起動していません」と名前が空で出ないようにする。
+    @Test func アプリが未選択の行は無視する() {
+        let set = LayoutSet(name: "s", rows: [row("", action: .maximize), row("chrome")])
+        let plan = LayoutSetPlanner.plan(set, windowsByBundle: Self.windows)
+        #expect(plan.steps.map(\.window) == [Self.chrome])
+        #expect(plan.skipped.isEmpty)
+    }
+
     @Test func 起動していなければappNotRunning() {
         let set = LayoutSet(name: "s", rows: [row("slack"), row("chrome")])
         let plan = LayoutSetPlanner.plan(set, windowsByBundle: Self.windows)

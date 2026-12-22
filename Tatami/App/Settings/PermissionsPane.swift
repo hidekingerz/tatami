@@ -24,7 +24,7 @@ struct PermissionsPane: View {
 
     /// いずれかのセットの行が指しているデスクトップ番号。
     private var usedDesktops: Set<Int> {
-        Set(model.layoutSets.sets.flatMap(\.rows).compactMap(\.desktop))
+        Set(model.layoutSets.sets.flatMap(\.effectiveRows).compactMap(\.desktop))
     }
 
     var body: some View {
