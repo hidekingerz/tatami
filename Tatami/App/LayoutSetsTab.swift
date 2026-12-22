@@ -139,7 +139,7 @@ struct LayoutSetEditor: View {
                         deleteRow(row)
                     }
                 )
-                // 行の順は適用する順で、重なる区画ではあとの行の窓が手前に来る。
+                // 行の順は適用する順。
                 .contextMenu {
                     Button("上へ移動") { moveRow(row, by: -1) }
                         .disabled(!set.rows.canMove(id: row.id, by: -1))
@@ -148,9 +148,6 @@ struct LayoutSetEditor: View {
                     Divider()
                     Button("行を削除", role: .destructive) { deleteRow(row) }
                 }
-            }
-            .onMove { offsets, destination in
-                edit { set in set.rows.move(fromOffsets: offsets, toOffset: destination) }
             }
             HStack {
                 Button {
