@@ -12,7 +12,8 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             Section("ピッカー") {
-                KeyboardShortcuts.Recorder("\(ShortcutCatalog.picker.label):", name: ShortcutCatalog.picker.name)
+                // ラベルは「:」で終えない（funpon の「文言」）
+                KeyboardShortcuts.Recorder(ShortcutCatalog.picker.label, name: ShortcutCatalog.picker.name)
                     .shortcutValidation {
                         ShortcutCatalog.validate($0, for: ShortcutCatalog.picker.name, sets: layoutSets.sets)
                     }

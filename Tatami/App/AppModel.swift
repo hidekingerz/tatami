@@ -18,7 +18,10 @@ final class AppModel {
     @ObservationIgnored let settings = CommandSettings()
     /// メニューは store 自身を観測するので、ここでは観測対象にしない。
     @ObservationIgnored let layoutSets = LayoutSetStore()
-    @ObservationIgnored let hud = HUD()
+    /// ピッカーの文字サイズの倍率を、HUD の文言とアイコンにも掛ける（funpon の「文字サイズ」）。
+    @ObservationIgnored let hud = HUD(textScale: { TextSize.current(key: TextSize.pickerDefaultsKey).scale })
+    /// ⌘Z での戻し方を知らせている HUD。ピッカーを閉じたら取り消せないので、閉じるときに消す。
+    @ObservationIgnored private var undoNotice: HUD.Presentation?
     @ObservationIgnored let runner: LayoutSetRunner
     /// 設定画面の「いまの配置を保存」が使う。
     @ObservationIgnored let capture: LayoutCapture
@@ -48,11 +51,9 @@ final class AppModel {
             screens: screens,
             permission: permission,
             onFailure: { failure in
-                NSSound.beep()
-                // ショートカットでも、権限がないことはビープだけでは分からないので HUD で知らせる。
-                if failure == .notTrusted {
-                    hud.show(failure.hudMessage, symbolName: "xmark.circle")
-                }
+                // ショートカットでもピッカーでも、何もできなかったら理由を HUD で出す。ビープだけで済ませない
+                // （funpon の「失敗の知らせ方」）。同じ失敗は、どこから実行しても同じ文言になる。
+                hud.show(failure.hudMessage, style: .failure)
             }
         )
         self.engine = engine
@@ -68,7 +69,7 @@ final class AppModel {
             ),
             dockPreferences: dockPreferences,
             permission: permission,
-            onStarted: { set in hud.showProgress("\(set.name) を適用中…") },
+            onStarted: { set in hud.showProgress("\(HUDText.quoted(set.name))を適用中…") },
             // 何行目かと、デスクトップを移すならマウスに触らないことを知らせる。
             onProgress: { progress in hud.showProgress(progress.message) },
             onFinished: { result in
@@ -78,6 +79,8 @@ final class AppModel {
             }
         )
         trust = TrustStatus(permission: permission)
+        // 設定の記録欄が、オフにしたコマンドに残っているキーを見分けるのに使う
+        ShortcutCatalog.commandSettings = settings
 
         // `NSApp.terminate` はウィンドウを閉じないので、ピッカーが開いたままだと `dismiss` が走らず
         // 入力ソースが ABC のまま残る。終了時に閉じて元に戻す。
@@ -93,17 +96,28 @@ final class AppModel {
     func start() {
         guard ProcessInfo.processInfo.environment["XCTestBundlePath"] == nil else { return }
         permission.requestAccess()
-        ShortcutRegistrar.register(engine: engine, settings: settings, isBusy: { [runner] in runner.isRunning })
+        let onBlocked: @MainActor (ShortcutBlock) -> Void = { [hud] block in
+            hud.show(block.hudMessage, style: .failure)
+        }
+        ShortcutRegistrar.register(
+            engine: engine, settings: settings, isBusy: { [runner] in runner.isRunning }, onBlocked: onBlocked
+        )
         ShortcutRegistrar.registerLayoutSets(
             store: layoutSets,
             isBusy: { [runner] in runner.isRunning },
+            onBlocked: onBlocked,
             onPicker: { [weak self] in self?.openPicker() },
             onApply: { [weak self] in self?.apply($0) }
         )
         trust.watchUntilGranted()
+
+        // 初めての起動では、設定ウインドウを 1 回開く。ピッカーを開くキーは一般タブで割り当てる。
+        if FirstLaunch.consume(defaults: .standard) {
+            openSettings(.pane(.general))
+        }
     }
 
-    /// レイアウトセットを適用する。実行中や権限なしで適用できなかったら beep する。
+    /// レイアウトセットを適用する。実行中や権限なしで適用できなかったら、理由を HUD で出す。
     /// ピッカーが開いていると tatami が前面に残り、合成マウス操作を邪魔するので先に閉じる。
     func apply(_ set: LayoutSet) {
         closePicker()
@@ -115,11 +129,9 @@ final class AppModel {
             let escape = EscapeMonitor { runner.cancel() }
             defer { escape.stop() }
             if await !runner.apply(set) {
-                NSSound.beep()
-                // 権限がないときは、ビープだけでは理由が分からないので HUD でも知らせる。
-                if !permission.isTrusted {
-                    hud.show(SnapFailure.notTrusted.hudMessage, symbolName: "xmark.circle")
-                }
+                // runner が断るのは、権限がないときか、ほかのセットを適用しているとき
+                let message = permission.isTrusted ? ShortcutBlock.busy.hudMessage : SnapFailure.notTrusted.hudMessage
+                hud.show(message, style: .failure)
             }
         }
     }
@@ -135,9 +147,15 @@ final class AppModel {
             onApplyRegion: { [weak self] action in self?.apply(action) },
             onEdit: { [weak self] set in self?.openSettings(for: set) },
             onEditRegion: { [weak self] category in self?.openSettings(for: category) },
-            onDeleted: { [weak self] set in self?.hud.show(set.deletedMessage, symbolName: "trash") },
-            // 記憶を消すだけにする。パネルの再入ガードは、ここで何も開いたりアクティブにしたりしない前提。
-            onDismiss: { [weak self] in self?.engine.forgetRememberedWindow() }
+            onDeleted: { [weak self] set in
+                self?.undoNotice = self?.hud.show(set.deletedMessage, symbolName: "trash")
+            },
+            // 記憶を消し、戻し方を知らせた HUD を消すだけにする。パネルの再入ガードは、ここで何も開いたり
+            // アクティブにしたりしない前提。
+            onDismiss: { [weak self] in
+                self?.engine.forgetRememberedWindow()
+                self?.hideUndoNotice()
+            }
         )
         self.picker = picker
         // これから開くときだけ、動かす対象を記憶する（PickerPanel.show() が tatami をアクティブにする前に）。
@@ -157,18 +175,23 @@ final class AppModel {
 
     /// ピッカーで選んだ区画を、ピッカーを開く前に前面にあった窓へ当てる。
     /// 記憶は `closePicker()`（dismiss → onDismiss）で消えるので、閉じる前に適用する。
-    /// 失敗時の beep は engine の `onFailure` が鳴らすので、ここでは HUD だけ出す。
+    /// 失敗したときの HUD は engine の `onFailure` が出す。
     func apply(_ action: SnapAction) {
         guard !runner.isRunning else {
             closePicker()
-            NSSound.beep()
+            hud.show(ShortcutBlock.busy.hudMessage, style: .failure)
             return
         }
-        let failure = engine.applyToRememberedWindow(action)
+        _ = engine.applyToRememberedWindow(action)
         closePicker()
-        // 権限がないときの HUD は engine の onFailure が出す。
-        if let failure, failure != .notTrusted {
-            hud.show(failure.hudMessage, symbolName: "xmark.circle")
+    }
+
+    /// 「⌘Z で戻せます」を出したままピッカーを閉じると、利用者が押した ⌘Z が元のアプリに届く。
+    /// 閉じたら取り消せないので、閉じるときに消す（funpon の「破壊的な操作」）。
+    private func hideUndoNotice() {
+        if let undoNotice {
+            hud.hide(undoNotice)
+            self.undoNotice = nil
         }
     }
 

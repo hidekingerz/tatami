@@ -1,5 +1,6 @@
 // Tatami/App/LayoutSetsTab.swift
 import AppKit
+import Funpon
 import KeyboardShortcuts
 import SwiftUI
 import UniformTypeIdentifiers
@@ -348,7 +349,9 @@ struct LayoutRowEditor: View {
             }
             if let editorHint = row.editorHint {
                 if editorHint.needsAction {
-                    attention(editorHint.message)
+                    // 利用者がすることがある注意書きは、funpon の部品で出す。直す欄（アプリのメニュー）の真下に置く。
+                    // 行は効かないあいだ灰色になるが、部品が文字の色を primary にする。
+                    SettingsAttention(editorHint.message)
                 } else {
                     hint(editorHint.message)
                 }
@@ -377,19 +380,6 @@ struct LayoutRowEditor: View {
         updated.bundleIdentifier = app.bundleIdentifier
         updated.appName = app.name
         onChange(updated)
-    }
-
-    /// 利用者がすることがある注意書き。直す欄（アプリのメニュー）の真下に、注意のアイコンと通常の色の文字で出す。
-    /// 行は効かないあいだ灰色になるので、文字の色を primary に戻す。
-    private func attention(_ text: String) -> some View {
-        Label {
-            Text(text)
-                .foregroundStyle(.primary)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .symbolRenderingMode(.multicolor)
-        }
-        .font(.callout)
     }
 
     private func hint(_ text: String) -> some View {

@@ -21,6 +21,8 @@ final class PickerState {
     var query = "" {
         didSet { selectedIndex = 0 }
     }
+    /// 検索欄のカーソルと選択範囲。→ をパネルの動作に使ってよいかを決めるのに読む。
+    var querySelection: TextSelection?
     /// 絞り込んだ一覧の中での選択位置。
     var selectedIndex = 0
     /// 内訳を開いているセット。
@@ -70,10 +72,30 @@ final class PickerState {
     /// パネルは閉じたら取り消せないので（funpon「破壊的な操作」）、取り消しの履歴も捨てる。
     func reset() {
         query = ""
+        querySelection = nil
         selectedIndex = 0
         expandedID = nil
         undoManager.removeAllActions()
         focusRequest += 1
+    }
+
+    /// 検索欄のカーソルが末尾にあるか（空のときを含む）。末尾での → は検索欄では何もしないので、パネルの動作に使える
+    /// （funpon の「検索欄と重なるキー」）。カーソルの位置がわからないときは、末尾にあるものとして扱う。
+    static func caretIsAtEnd(of query: String, selection: TextSelection?) -> Bool {
+        guard let selection else { return true }
+        guard case .selection(let range) = selection.indices else { return false }
+        return range.isEmpty && range.lowerBound >= query.endIndex
+    }
+
+    /// 区画の一覧の、まとまりの見出し（行の番号 → 見出し）。
+    ///
+    /// 出すのは、検索欄が空で、お気に入りの行とそれ以外の行の両方があるときだけ
+    /// （funpon の「一覧の行」。検索中は一致した順に並ぶので出さない。まとまりが 1 つなら出さない）。
+    static func sectionTitles(isFavorite: [Bool], query: String) -> [Int: String] {
+        guard query.isEmpty else { return [:] }
+        let favoriteCount = isFavorite.prefix(while: { $0 }).count
+        guard favoriteCount > 0, favoriteCount < isFavorite.count else { return [:] }
+        return [0: "お気に入り", favoriteCount: "すべての区画"]
     }
 
     /// 区画のタブで、どのウィンドウに効くかを先に知らせる文言。
@@ -153,9 +175,14 @@ struct PickerView: View {
                 regionTargetLine
             }
             if otherTabMatchCount > 0 {
-                otherTabHint
+                // 今のタブが 0 件のときは、これが唯一の手がかりなので、部品が目立たせる
+                OtherTabHint(tabLabel: state.tab.other.label, count: otherTabMatchCount, isOnlyMatch: items.isEmpty) {
+                    state.toggleTab()
+                }
             }
             content
+                // フォーカスは検索欄に残るので、選択が動いても読まれない。選んだ行の見出しを読み上げる
+                .funponAnnouncesSelection(selected?.title)
             Divider()
             footer
         }
@@ -172,6 +199,8 @@ struct PickerView: View {
             return .handled
         }
         .onKeyPress(.rightArrow) {
+            // カーソルが検索欄の途中にあるあいだは、検索欄のカーソルの移動に任せる
+            guard PickerState.caretIsAtEnd(of: state.query, selection: state.querySelection) else { return .ignored }
             guard let set = selected?.setValue else { return .ignored }
             state.expandedID = set.id
             return .handled
@@ -207,15 +236,21 @@ struct PickerView: View {
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            PickerTabSwitcher(selection: Binding(get: { state.tab }, set: { state.tab = $0 }))
+            // クリックでも ⇥ でも切り替わる。フォーカスを取らないので、クリックしても検索欄に入力し続けられる
+            TabSwitcher(
+                PickerTab.allCases.map { .init($0, label: $0.label) },
+                selection: Binding(get: { state.tab }, set: { state.tab = $0 })
+            )
+            .help("⇥ で切り替え（⌘1 セット / ⌘2 区画）")
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
             TextField(
                 state.tab == .sets ? "セットを検索" : "区画を検索",
-                text: Binding(get: { state.query }, set: { state.query = $0 })
+                text: Binding(get: { state.query }, set: { state.query = $0 }),
+                selection: Binding(get: { state.querySelection }, set: { state.querySelection = $0 })
             )
                 .textFieldStyle(.plain)
-                .font(.system(size: 16 * scale))
+                .funponFont(.search)
                 .focused($isSearchFocused)
         }
         .padding(.horizontal, 12)
@@ -230,7 +265,7 @@ struct PickerView: View {
             Text(PickerState.regionTargetMessage(appName: state.regionTargetAppName))
             Spacer()
         }
-        .font(.system(size: 11 * scale))
+        .funponFont(.footer)
         .foregroundStyle(hasTarget ? Color.secondary : Color.primary)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -243,28 +278,6 @@ struct PickerView: View {
             return
         }
         onApplyRegion(action)
-    }
-
-    /// 今のタブで見つからなくても、もう一方にあることを知らせる。クリックか ⇥ で切り替える。
-    private var otherTabHint: some View {
-        // 今のタブが 0 件のときは、これが唯一の手がかりなので目立たせる。
-        let isOnlyLead = items.isEmpty
-        return Button {
-            state.toggleTab()
-        } label: {
-            HStack(spacing: 6) {
-                Text("\(state.tab.other.label)\(isOnlyLead ? "に" : "にも") \(otherTabMatchCount) 件あります")
-                    .foregroundStyle(isOnlyLead ? .primary : .secondary)
-                KeyHint(key: "⇥", label: "切り替え")
-                Spacer()
-            }
-            .font(.system(size: 11 * scale, weight: isOnlyLead ? .medium : .regular))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Color.accentColor.opacity(isOnlyLead ? 0.2 : 0.08))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -283,10 +296,15 @@ struct PickerView: View {
     private var list: some View {
         let items = items
         let selectedID = selected?.id
+        let sectionTitles = sectionTitles(for: items)
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        // 見出しは選択の対象にしない。↑↓ は items の番号で動くので、見出しを飛ばす
+                        if let title = sectionTitles[index] {
+                            SectionHeader(title)
+                        }
                         row(for: item, isSelected: item.id == selectedID)
                             .id(item.id)
                     }
@@ -299,6 +317,13 @@ struct PickerView: View {
                 proxy.scrollTo(id)
             }
         }
+    }
+
+    /// 区画のタブで、お気に入りとそれ以外を分ける見出し。
+    private func sectionTitles(for items: [PickerItem]) -> [Int: String] {
+        guard state.tab == .regions else { return [:] }
+        let isFavorite = items.map { $0.region.map(favorites.contains) ?? false }
+        return PickerState.sectionTitles(isFavorite: isFavorite, query: state.query)
     }
 
     @ViewBuilder
@@ -359,23 +384,18 @@ struct PickerView: View {
 
     /// キーのヒントと件数。fuda のパネルのフッターと同じ並び。
     private var footer: some View {
-        HStack(spacing: 14) {
+        Footer(count: items.count) {
             KeyHint(key: "⏎", label: "適用")
+            // 補助操作は、そのタブでいちばん使う 1 つだけを出す
             if state.tab == .sets {
                 KeyHint(key: "→←", label: "内訳")
             } else {
                 KeyHint(key: "⌘D", label: "お気に入り")
             }
             KeyHint(key: "⌘E", label: "編集")
-            KeyHint(key: "⇥", label: state.tab.other.label)
+            KeyHint.nextTab(state.tab.other.label)
             KeyHint(key: "esc", label: "閉じる")
-            Spacer()
-            Text("\(items.count) 件")
-                .foregroundStyle(.secondary)
         }
-        .font(.system(size: 11 * scale))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     private func perform(_ command: PickerKeyCommand) -> KeyPress.Result {
@@ -387,7 +407,9 @@ struct PickerView: View {
             if let region = selected?.region { toggleFavorite(region) }
         case .selectTab(let tab): state.tab = tab
         case .delete:
-            // 区画は消せない。セットのタブでなければ、検索欄の ⌘⌫（行頭まで消す）に任せる。
+            // 検索欄に文字があるあいだは、どのタブでも検索欄の ⌘⌫（行頭まで消す）に任せる（funpon の「検索欄と重なるキー」）。
+            guard state.query.isEmpty else { return .ignored }
+            // 区画は消せない。セットのタブでなければ、何もしない。
             guard let set = selected?.setValue else { return .ignored }
             delete(set)
         case .undo:
@@ -445,40 +467,6 @@ struct PickerView: View {
     }
 }
 
-/// 検索欄の左に置くセット／区画の切り替え。クリックでも ⇥ でも切り替わる。
-/// フォーカスを取らないので、クリックしても検索欄に入力し続けられる。
-private struct PickerTabSwitcher: View {
-    @Environment(\.funponTextScale) private var scale
-    @Binding var selection: PickerTab
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(PickerTab.allCases) { tab in
-                let isSelected = selection == tab
-                Button {
-                    selection = tab
-                } label: {
-                    Text(tab.label)
-                        .font(.system(size: 12 * scale, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                        .padding(.horizontal, 10 * scale)
-                        .padding(.vertical, 5 * scale)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(isSelected ? Color.accentColor : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusable(false)
-            }
-        }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7).fill(.quaternary))
-        .help("⇥ で切り替え（⌘1 セット / ⌘2 区画）")
-    }
-}
-
 /// ピッカーの区画の 1 行。グリフ、区画名、割当キー、★。
 private struct RegionRow: View {
     @Environment(\.funponTextScale) private var scale
@@ -493,9 +481,9 @@ private struct RegionRow: View {
             RegionGlyph(action: action)
                 .size(width: 36 * scale, height: 22 * scale)
                 .highlighted(isSelected)
+            // 選択中の文字色は funponRowBackground が決める。行の中で白などの色を直接指定しない
             Text(action.title)
-                .font(.system(size: 13 * scale))
-                .foregroundStyle(primaryStyle)
+                .funponFont(.rowTitle)
             Spacer(minLength: 8)
             if let keyLabel {
                 KeyChip(label: keyLabel, isSelected: isSelected)
@@ -504,7 +492,7 @@ private struct RegionRow: View {
                 onToggleFavorite()
             } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.system(size: 13 * scale))
+                    .funponFont(.rowTitle)
                     .foregroundStyle(starStyle)
             }
             .buttonStyle(.borderless)
@@ -524,18 +512,10 @@ private struct RegionRow: View {
             .joined(separator: "、")
     }
 
-    private var primaryStyle: Color {
-        isSelected ? .white : .primary
-    }
-
-    private var secondaryStyle: Color {
-        isSelected ? .white : .secondary
-    }
-
-    /// 付いている ★ はアクセント色で目立たせる。選択中は背景がアクセント色なので白にする。
-    private var starStyle: Color {
-        guard isFavorite else { return secondaryStyle }
-        return isSelected ? .white : .accentColor
+    /// 付いている ★ はアクセント色で目立たせる。選択中は地がアクセント色なので、行の文字と同じ色にする
+    /// （`.funponSecondary` は、選択中の行では見出しと同じ色になる）。
+    private var starStyle: AnyShapeStyle {
+        isFavorite && !isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.funponSecondary)
     }
 }
 
@@ -555,12 +535,12 @@ private struct PickerRow: View {
                     .size(width: 48 * scale, height: 32 * scale)
                     .highlighted(isSelected)
                 VStack(alignment: .leading, spacing: 2) {
+                    // 利用者が名前を付けた項目なので、見出しは semibold（funpon の「一覧の行」）
                     Text(set.name)
-                        .font(.system(size: 13 * scale, weight: .semibold))
-                        .foregroundStyle(primaryStyle)
+                        .funponFont(.rowTitle, weight: .semibold)
                     Text(summary)
-                        .font(.system(size: 11 * scale))
-                        .foregroundStyle(secondaryStyle)
+                        .funponFont(.rowDetail)
+                        .foregroundStyle(.funponSecondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -568,10 +548,10 @@ private struct PickerRow: View {
                 ForEach(desktops, id: \.self) { desktop in
                     Text("デスクトップ \(desktop)")
                         .font(.system(size: 10 * scale))
-                        .foregroundStyle(secondaryStyle)
+                        .foregroundStyle(.funponSecondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(secondaryStyle, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(.funponSecondary, lineWidth: 1))
                 }
                 if let keyLabel {
                     KeyChip(label: keyLabel, isSelected: isSelected)
@@ -611,8 +591,8 @@ private struct PickerRow: View {
                 .lineLimit(1)
             }
         }
-        .font(.system(size: 11 * scale))
-        .foregroundStyle(secondaryStyle)
+        .funponFont(.rowDetail)
+        .foregroundStyle(.funponSecondary)
         // グリフの幅と間隔（10）だけ字下げして、名前の列に揃える。
         .padding(.leading, 48 * scale + 10)
     }
@@ -630,11 +610,4 @@ private struct PickerRow: View {
         Array(Set(set.effectiveRows.compactMap(\.desktop))).sorted()
     }
 
-    private var primaryStyle: Color {
-        isSelected ? .white : .primary
-    }
-
-    private var secondaryStyle: Color {
-        isSelected ? .white : .secondary
-    }
 }

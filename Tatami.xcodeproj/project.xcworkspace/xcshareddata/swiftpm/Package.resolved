@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/hidekingerz/funpon.git",
       "state" : {
-        "revision" : "3e685357afcc4ec7c63102dd03ef447285227913",
-        "version" : "0.3.10"
+        "revision" : "ce46477d94d16f4053cbce1f3a34d2bb318fbe21",
+        "version" : "0.4.18"
       }
     },
     {

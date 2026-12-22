@@ -79,13 +79,17 @@ enum ShortcutRegistrar {
     /// 全コマンドのハンドラを登録し、有効/無効をホットキーに反映する。
     /// Carbon のホットキーは名前ではなくキーの組み合わせ単位で登録され、同じキーを持つ名前のハンドラは全部呼ばれる。
     /// そのため無効コマンドのキーが有効コマンドと同じ場合に備え、ハンドラ側で無効を弾く。
-    /// レイアウトセットの適用中（isBusy）と tatami 自身が前面にあるとき（設定画面やピッカーの操作中）は beep して何もしない。
-    static func register(engine: SnapEngine, settings: CommandSettings, isBusy: @escaping @MainActor () -> Bool) {
+    /// レイアウトセットの適用中（isBusy）と tatami 自身が前面にあるとき（設定画面やピッカーの操作中）は、
+    /// 何もせずに onBlocked で理由を知らせる（HUD に出す）。
+    static func register(
+        engine: SnapEngine, settings: CommandSettings, isBusy: @escaping @MainActor () -> Bool,
+        onBlocked: @escaping @MainActor (ShortcutBlock) -> Void
+    ) {
         for command in SnapCommand.allCases {
             KeyboardShortcuts.onKeyDown(for: command.shortcutName) {
                 guard settings.isEnabled(command) else { return }
-                guard !isBusy(), !NSApp.isActive else {
-                    NSSound.beep()
+                if let block = ShortcutBlock.forSnap(isBusy: isBusy(), isActive: NSApp.isActive) {
+                    onBlocked(block)
                     return
                 }
                 engine.perform(command)
@@ -112,15 +116,16 @@ extension ShortcutRegistrar {
     /// ピッカーと各セットのハンドラを登録し、store.onChange で追加・削除に追従する。
     /// 削除されたセットはハンドラを外し、記録されたキーも消す。削除を取り消して同じ id が戻ったときは、
     /// ここでハンドラを付け直し、キーは取り消した側（LayoutSetEditor）が記録し直す。
-    /// isBusy のときはどのハンドラも beep して何もしない（適用中にピッカーで tatami が前面に来ると合成マウス操作を邪魔する）。
+    /// isBusy のときはどのハンドラも何もせず、onBlocked で理由を知らせる（適用中にピッカーで tatami が前面に来ると合成マウス操作を邪魔する）。
     static func registerLayoutSets(
         store: LayoutSetStore, isBusy: @escaping @MainActor () -> Bool,
+        onBlocked: @escaping @MainActor (ShortcutBlock) -> Void,
         onPicker: @escaping @MainActor () -> Void,
         onApply: @escaping @MainActor (LayoutSet) -> Void
     ) {
         KeyboardShortcuts.onKeyDown(for: pickerName) {
             guard !isBusy() else {
-                NSSound.beep()
+                onBlocked(.busy)
                 return
             }
             onPicker()
@@ -137,7 +142,7 @@ extension ShortcutRegistrar {
             for id in current.subtracting(registeredSetIDs) {
                 KeyboardShortcuts.onKeyDown(for: LayoutSetShortcutNames.name(for: id)) {
                     guard !isBusy() else {
-                        NSSound.beep()
+                        onBlocked(.busy)
                         return
                     }
                     // 名前や行の変更に追従するため、押された時点のセットを引き直す。

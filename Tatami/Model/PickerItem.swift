@@ -20,5 +20,13 @@ enum PickerItem: Hashable, Identifiable, Sendable {
     var region: SnapAction? {
         if case .region(let action) = self { action } else { nil }
     }
+
+    /// 行の見出し。選択が動いたときに VoiceOver で読み上げる。
+    var title: String {
+        switch self {
+        case .set(let set): set.name
+        case .region(let action): action.title
+        }
+    }
 }
 

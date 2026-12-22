@@ -63,7 +63,7 @@ struct LayoutSetRunnerTests {
         #expect(windows.unminimizeCalls == [Self.discord.handle])
         #expect(windows.unhideCalls == [Self.discord.handle])                     // desktop のない行は unhide してから raise
         #expect(windows.setFrameCalls.count == 2)
-        #expect(result.summary == "連絡: 3 件中 2 件を配置 ・ Microsoft Teams は起動していません")
+        #expect(result.summary == "「連絡」の 3 件中 2 件を配置しました\nMicrosoft Teams は起動していません")
     }
 
     static let desktopOnlySet = LayoutSet(name: "移動", rows: [
@@ -77,7 +77,7 @@ struct LayoutSetRunnerTests {
         var results: [LayoutRunResult] = []
         _ = await makeRunner(onFinished: { results.append($0) }).apply(Self.desktopOnlySet)
         #expect(results[0].failed.isEmpty)
-        #expect(results[0].summary == "移動: 2 件を配置")
+        #expect(results[0].summary == "「移動」の 2 件を配置しました")
     }
 
     @Test func 自動並べ替えがオンならデスクトップ移動だけの行は数えない() async {
@@ -85,7 +85,7 @@ struct LayoutSetRunnerTests {
         allOnScreen()
         var results: [LayoutRunResult] = []
         _ = await makeRunner(rearranges: true, onFinished: { results.append($0) }).apply(Self.desktopOnlySet)
-        #expect(results[0].summary == "移動: 1 件を配置 ・ デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
+        #expect(results[0].summary == "「移動」の 1 件を配置しました\nデスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）")
     }
 
     /// 切替を確かめた番号で spaceDidNotChange が返るのは、遅れた通知で「activate で切り替わった」と誤った場合。
@@ -106,7 +106,7 @@ struct LayoutSetRunnerTests {
         // 2 行目も自分の raise で数が増えたので move を呼ぶ。unreachable に入っていれば呼ばれない。
         #expect(mover.calls.count == 2)
         #expect(results[0].failed.isEmpty)
-        #expect(results[0].summary == "s: 2 件を配置")
+        #expect(results[0].summary == "「s」の 2 件を配置しました")
     }
 
     /// LINE がデスクトップ 1 にあり、activate で利用者が 1 へ連れ戻される場合。掴んで 3 へ運ぶ。
@@ -137,7 +137,7 @@ struct LayoutSetRunnerTests {
         #expect(mover.switchCalls == [3])
         #expect(mover.calls.isEmpty)
         #expect(results[0].placed.count == 2)
-        #expect(results[0].summary == "連絡: 2 件を配置")
+        #expect(results[0].summary == "「連絡」の 2 件を配置しました")
     }
 
     /// raise しても見えてこない（activate が拒否された等）行は失敗。配置は行う。
@@ -153,7 +153,7 @@ struct LayoutSetRunnerTests {
         }
         #expect(result.placed == [set.rows[0], set.rows[1]])
         #expect(mover.calls.isEmpty)
-        #expect(result.summary == "連絡: 3 件中 2 件を配置 ・ LINE を前面に出せませんでした ・ Microsoft Teams は起動していません")
+        #expect(result.summary == "「連絡」の 3 件中 2 件を配置しました\nLINE を前面に出せませんでした\nMicrosoft Teams は起動していません")
     }
 
     @Test func spaceMoverが投げたらfailedに入るが配置は行い次の行へ進む() async {
@@ -167,7 +167,7 @@ struct LayoutSetRunnerTests {
         #expect(result.failed.map(\.row) == [set.rows[0]])
         #expect(result.placed == [set.rows[0], set.rows[1]])
         #expect(windows.setFrameCalls.count == 2)
-        #expect(result.summary == "連絡: 3 件中 2 件を配置 ・ デスクトップ 3 へ切り替えるショートカットがオフです ・ Microsoft Teams は起動していません")
+        #expect(result.summary == "「連絡」の 3 件中 2 件を配置しました\nデスクトップ 3 へ切り替えるショートカットがオフです\nMicrosoft Teams は起動していません")
     }
 
     /// 存在しない番号は最初の行で spaceDidNotChange になり、同じ番号の残りの行は掴まずに失敗にする。
@@ -185,7 +185,7 @@ struct LayoutSetRunnerTests {
         _ = await makeRunner(onFinished: { results.append($0) }).apply(set)
         #expect(mover.calls.count == 1)
         #expect(results[0].failed.count == 2)
-        #expect(results[0].summary == "s: 2 件を配置 ・ デスクトップ 5 へ切り替わりませんでした ・ デスクトップ 5 へ切り替わりませんでした")
+        #expect(results[0].summary == "「s」の 2 件を配置しました\nデスクトップ 5 へ切り替わりませんでした\nデスクトップ 5 へ切り替わりませんでした")
     }
 
     @Test func 起動しているが窓がなければ合う窓がない() async {
@@ -194,7 +194,7 @@ struct LayoutSetRunnerTests {
         var results: [LayoutRunResult] = []
         _ = await makeRunner(onFinished: { results.append($0) }).apply(set)
         #expect(results[0].skipped.map(\.reason) == [.noMatchingWindow])
-        #expect(results[0].summary == "連絡: 3 件中 2 件を配置 ・ Microsoft Teams に合うウィンドウがありません")
+        #expect(results[0].summary == "「連絡」の 3 件中 2 件を配置しました\nMicrosoft Teams に合うウィンドウがありません")
     }
 
     @Test func 自動並べ替えがオンならデスクトップ移動を飛ばす() async {
@@ -206,7 +206,7 @@ struct LayoutSetRunnerTests {
         #expect(mover.calls.isEmpty)
         #expect(results[0].skippedDesktopMoves)
         #expect(results[0].placed.count == 2)
-        #expect(results[0].summary.hasSuffix(" ・ デスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）"))
+        #expect(results[0].summary.hasSuffix("\nデスクトップの移動を飛ばしました（自動並べ替えがオンのため。設定の「権限」で切り替えられます）"))
     }
 
     @Test func 行を運ぶたびに進み具合を知らせる() async {
@@ -233,7 +233,7 @@ struct LayoutSetRunnerTests {
         #expect(results[0].placed == [set.rows[0]])
         #expect(results[0].cancelled == [set.rows[1]])
         #expect(results[0].symbolName == "exclamationmark.triangle")
-        #expect(results[0].summary.hasPrefix("連絡 の適用を中止しました（1 件を配置済み）"))
+        #expect(results[0].summary.hasPrefix("「連絡」の適用を中止しました（1 件を配置済み）"))
     }
 
     @Test func 中止は次の適用に持ち越さない() async {
@@ -251,7 +251,7 @@ struct LayoutSetRunnerTests {
         let result = LayoutRunResult(set: set, placed: [], skipped: [], failed: [],
                                      skippedDesktopMoves: false, cancelled: set.rows)
         #expect(result.symbolName == "xmark.circle")
-        #expect(result.summary == "連絡 の適用を中止しました（0 件を配置済み）")
+        #expect(result.summary == "「連絡」の適用を中止しました（0 件を配置済み）")
     }
 
     @Test func 権限がなければ何もせずfalse() async {
@@ -272,14 +272,14 @@ struct LayoutSetRunnerTests {
         enumerator.windowsByBundle = ["line": [Self.line]]
         var results: [LayoutRunResult] = []
         _ = await makeRunner(onFinished: { results.append($0) }).apply(set)
-        #expect(results[0].summary == "s: 1 件を配置")
+        #expect(results[0].summary == "「s」の 1 件を配置しました")
         #expect(windows.activateCalls == [Self.line.handle])                       // desktop 行がないので終わりの 1 回だけ
     }
 
     @Test func 対象行がなければその旨() async {
         var results: [LayoutRunResult] = []
         _ = await makeRunner(onFinished: { results.append($0) }).apply(LayoutSet(name: "空"))
-        #expect(results[0].summary == "空: 配置する行がありません")
+        #expect(results[0].summary == "「空」に配置する行がありません")
         #expect(windows.activateCalls.isEmpty)
     }
 

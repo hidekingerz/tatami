@@ -68,9 +68,15 @@ struct ShortcutsPane: View {
 
 /// 1 コマンド分の行: トグル / ★ / 区画グリフ / 名前 / キーのレコーダー。
 ///
-/// 無効のときは Recorder を操作不可にする。KeyboardShortcuts はキーを記録した時点でホットキーを登録するので、
-/// 無効中に記録できると「無効なのに効く」状態になる。
+/// 記録欄は、オフの行でも操作できる。オフのまま × でキーを消せる。オフの行でキーを記録したら、そのコマンドをオンにする
+/// （キーを入れるのは、使うときだから。funpon の「設定ウインドウのタブ」）。
+/// KeyboardShortcuts はキーを記録した時点でホットキーを登録するので、オフのまま記録できると「オフなのに効く」状態になる。
 struct CommandRow: View {
+    /// キーの記録欄が変わったあと、コマンドをオンにするか。オフの行でキーを記録したときだけ。
+    static func turnsOn(afterRecording recorded: Bool, isOn: Bool) -> Bool {
+        recorded && !isOn
+    }
+
     let command: SnapCommand
     let settings: CommandSettings
     let favorites: FavoriteRegions
@@ -112,12 +118,18 @@ struct CommandRow: View {
 
             Spacer()
 
-            KeyboardShortcuts.Recorder(for: command.shortcutName, onChange: { _ in onShortcutChange() })
+            KeyboardShortcuts.Recorder(for: command.shortcutName) { shortcut in
+                // オフの行でキーを記録したら、オンにする。× で消したとき（nil）は、オフのまま
+                if CommandRow.turnsOn(afterRecording: shortcut != nil, isOn: settings.isEnabled(command)) {
+                    settings.setEnabled(true, for: command)
+                }
+                // 見出しの「使用中」の数を描き直させる
+                onShortcutChange()
+            }
                 .shortcutValidation {
                     ShortcutCatalog.validate($0, for: command.shortcutName, sets: layoutSets.sets)
                 }
                 .accessibilityLabel(command.title)
-                .disabled(!isOn)
         }
     }
 }
