@@ -95,13 +95,14 @@ log stream --predicate 'subsystem == "dev.hidekingerz.tatami" AND category == "D
 Xcode 26 以降が必要です。
 
 ```sh
-xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build/DerivedData build
-xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build/DerivedData test
+xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build.noindex/DerivedData build
+xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build.noindex/DerivedData test
 ```
 
 Xcode で `Tatami.xcodeproj` を開いて Run しても動きます。
 
-ビルドしたアプリはリポジトリ内の `build/DerivedData/Build/Products/Debug/Tatami.app` にできます（`build/` は git 管理外です）。
+ビルドしたアプリはリポジトリ内の `build.noindex/DerivedData/Build/Products/Debug/Tatami.app` にできます（`build.noindex/` は git 管理外です）。
+フォルダ名を `.noindex` で終えているので、このアプリは Spotlight に載りません。
 `/Applications` にコピーして起動すると、アクセシビリティ権限の登録先のパスが固定されます。
 
 ### 「xcodebuild requires Xcode」と言われたら

@@ -13,5 +13,5 @@ tatami と fuda（クリップボード履歴）は、同じ感覚で使える�
 ## ビルドとテスト
 
 ```sh
-xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build/DerivedData test
+xcodebuild -project Tatami.xcodeproj -scheme Tatami -destination 'platform=macOS' -derivedDataPath build.noindex/DerivedData test
 ```

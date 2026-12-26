@@ -65,7 +65,9 @@ fastlane/test_output
 .superpowers/
 .playwright-mcp/
 
-# ローカルビルド出力（README の -derivedDataPath build/DerivedData）
+# ローカルビルド出力（README の -derivedDataPath build.noindex/DerivedData）。
+# 名前を .noindex で終えると、ビルドした Tatami.app が Spotlight に載らない。
+build.noindex/
 build/
 
 # macOS
