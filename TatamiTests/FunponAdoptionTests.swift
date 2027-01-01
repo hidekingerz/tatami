@@ -68,6 +68,8 @@ struct FunponAdoptionTests {
             #expect(lines.count == 2)
             #expect(!block.hudMessage.contains("。"), "1 行が 1 文なので「。」を付けない")
         }
+        // 適用中の断りは、キーでもジェスチャーでも出るので、キーの言い方をしない
+        #expect(ShortcutBlock.busy.hudMessage == "セットを適用しているので、実行できません\n適用が終わってから、もう一度実行してください")
     }
 
     // MARK: - オフのコマンドに残るキー（funpon #29）

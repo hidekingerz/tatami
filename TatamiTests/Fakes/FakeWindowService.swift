@@ -10,6 +10,12 @@ final class FakeWindowService: WindowService {
 
     /// focusedWindow() で投げるエラー。nil なら成功。
     var focusedWindowError: WindowServiceError?
+    /// window(at:) で投げるエラー。nil なら成功。
+    var windowAtPointError: WindowServiceError?
+    /// window(at:) が返す窓。nil なら window。
+    var pointWindow: WindowHandle?
+    /// ownerProcessIdentifier(at:) が返す値。
+    var ownerProcessIdentifier: pid_t? = 1
     /// frame(of:) で投げるエラー。nil なら成功。
     var frameError: WindowServiceError?
     /// setFrame 直後の 1 回の frame(of:) だけで投げるエラー。読み直し失敗を再現する。
@@ -24,6 +30,7 @@ final class FakeWindowService: WindowService {
     /// raise のたびに（raiseCalls に積んだあと）呼ぶフック。
     var onRaise: ((WindowHandle) -> Void)?
 
+    private(set) var windowAtPointCalls: [CGPoint] = []
     private(set) var setFrameCalls: [CGRect] = []
     private(set) var unminimizeCalls: [WindowHandle] = []
     private(set) var raiseCalls: [WindowHandle] = []
@@ -34,6 +41,16 @@ final class FakeWindowService: WindowService {
     func focusedWindow() throws -> WindowHandle {
         if let focusedWindowError { throw focusedWindowError }
         return window
+    }
+
+    func window(at point: CGPoint) throws -> WindowHandle {
+        windowAtPointCalls.append(point)
+        if let windowAtPointError { throw windowAtPointError }
+        return pointWindow ?? window
+    }
+
+    func ownerProcessIdentifier(at point: CGPoint) -> pid_t? {
+        ownerProcessIdentifier
     }
 
     func frame(of window: WindowHandle) throws -> CGRect {

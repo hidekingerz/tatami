@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import os
 
 /// スナップが成立しなかった理由。UI 側は beep とログに使う。
@@ -7,12 +8,15 @@ enum SnapFailure: Sendable, Equatable {
     case noScreen
     case window(WindowServiceError)
     case noTargetWindow
+    /// 対象が tatami 自身の窓。
+    case ownWindow
     case unknown(any Error)
 
     /// `unknown` は比べようがないので常に false。
     static func == (lhs: SnapFailure, rhs: SnapFailure) -> Bool {
         switch (lhs, rhs) {
-        case (.notTrusted, .notTrusted), (.noScreen, .noScreen), (.noTargetWindow, .noTargetWindow):
+        case (.notTrusted, .notTrusted), (.noScreen, .noScreen), (.noTargetWindow, .noTargetWindow),
+             (.ownWindow, .ownWindow):
             true
         case let (.window(a), .window(b)):
             a == b
@@ -22,7 +26,7 @@ enum SnapFailure: Sendable, Equatable {
     }
 }
 
-/// ショートカット 1 回分のスナップを実行する司令塔。
+/// ショートカットやジェスチャー 1 回分のスナップを実行する司令塔。
 ///
 /// 権限確認 → ウィンドウ取得 → 画面特定 → 区画決定 → 枠計算 → 適用 → 記憶更新 の順に進む。
 /// 座標は WindowService との境界で AX 座標、レイアウト計算は NS 座標。
@@ -33,6 +37,7 @@ final class SnapEngine {
     private let permission: any PermissionChecking
     private let placer: WindowPlacer
     private let onFailure: @MainActor (SnapFailure) -> Void
+    private let ownProcessIdentifier: pid_t
     private let logger = Logger(subsystem: "dev.hidekingerz.tatami", category: "SnapEngine")
 
     /// 直前のスナップの記憶。ループ判定に使う。
@@ -45,13 +50,15 @@ final class SnapEngine {
         windowService: any WindowService,
         screens: any ScreenProviding,
         permission: any PermissionChecking,
-        onFailure: @escaping @MainActor (SnapFailure) -> Void
+        onFailure: @escaping @MainActor (SnapFailure) -> Void,
+        ownProcessIdentifier: pid_t = ProcessInfo.processInfo.processIdentifier
     ) {
         self.windowService = windowService
         self.screens = screens
         self.permission = permission
         self.placer = WindowPlacer(windowService: windowService, screens: screens)
         self.onFailure = onFailure
+        self.ownProcessIdentifier = ownProcessIdentifier
     }
 
     func perform(_ command: SnapCommand) {
@@ -62,7 +69,37 @@ final class SnapEngine {
         }
 
         do {
-            let window = try windowService.focusedWindow()
+            apply(command, to: try windowService.focusedWindow())
+        } catch {
+            fail(failure(for: error))
+        }
+    }
+
+    /// point（AX 座標）の下の窓に command を当てる。成功は nil。失敗は onFailure にも渡す。
+    /// 窓を前面に出したり、アプリをアクティブにしたりはしない。
+    @discardableResult
+    func perform(_ command: SnapCommand, atPoint point: CGPoint) -> SnapFailure? {
+        guard permission.isTrusted else {
+            permission.requestAccess()
+            return fail(.notTrusted)
+        }
+
+        // 自分の窓には、AX で問い合わせる前にやめる。
+        if windowService.ownerProcessIdentifier(at: point) == ownProcessIdentifier {
+            return fail(.ownWindow)
+        }
+
+        do {
+            return apply(command, to: try windowService.window(at: point))
+        } catch {
+            return fail(failure(for: error))
+        }
+    }
+
+    /// 窓に command を当てて記憶を更新する。巡回の次の段は記憶から決める。
+    @discardableResult
+    private func apply(_ command: SnapCommand, to window: WindowHandle) -> SnapFailure? {
+        do {
             let currentAX = try windowService.frame(of: window)
             let action = CycleResolver.resolve(
                 command: command, memory: memory, window: window, currentFrame: currentAX
@@ -73,12 +110,18 @@ final class SnapEngine {
             logger.debug(
                 "\(String(describing: command), privacy: .public) -> \(String(describing: action), privacy: .public) applied=\(String(describing: appliedAX), privacy: .public)"
             )
-        } catch PlacementError.noScreen {
-            fail(.noScreen)
-        } catch let error as WindowServiceError {
-            fail(.window(error))
+            return nil
         } catch {
-            fail(.unknown(error))
+            return fail(failure(for: error))
+        }
+    }
+
+    private func failure(for error: any Error) -> SnapFailure {
+        switch error {
+        case PlacementError.noScreen: .noScreen
+        case WindowServiceError.noWindowAtPoint: .noTargetWindow
+        case let error as WindowServiceError: .window(error)
+        default: .unknown(error)
         }
     }
 
@@ -132,9 +175,12 @@ final class SnapEngine {
         }
     }
 
-    private func fail(_ failure: SnapFailure) {
+    /// 失敗を記録して知らせる。呼び出し元がそのまま返せるように failure を返す。
+    @discardableResult
+    private func fail(_ failure: SnapFailure) -> SnapFailure {
         logger.error("snap failed: \(String(describing: failure), privacy: .public)")
         onFailure(failure)
+        return failure
     }
 }
 
@@ -144,6 +190,8 @@ extension SnapFailure {
         switch self {
         case .notTrusted: "アクセシビリティの許可がないので、ウィンドウを動かせません"
         case .noTargetWindow: "対象のウィンドウがありません"
+        case .ownWindow:
+            "カーソルの下が tatami のウインドウなので、動かすウィンドウがありません\n動かしたいウィンドウの上で、もう一度ジェスチャーをしてください"
         // 理由がわからない失敗に「もう一度試してください」と書かない。試しても直るとは限らない（funpon の「失敗の文言」）
         default: "ウィンドウを動かせませんでした"
         }

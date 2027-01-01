@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Testing
 @testable import Tatami
@@ -13,7 +14,8 @@ struct SnapEngineTests {
     let visibleAX = CGRect(x: 0, y: 25, width: 1920, height: 1010)
 
     func makeEngine(onFailure: @escaping @MainActor (SnapFailure) -> Void = { _ in }) -> SnapEngine {
-        SnapEngine(windowService: windows, screens: screens, permission: permission, onFailure: onFailure)
+        SnapEngine(windowService: windows, screens: screens, permission: permission, onFailure: onFailure,
+                   ownProcessIdentifier: 999)
     }
 
     @Test func 最大化はvisibleFrameをAX座標で適用する() {
@@ -212,5 +214,62 @@ struct SnapEngineTests {
         guard case .window = failure else { Issue.record("expected .window, got \(String(describing: failure))"); return }
         #expect(engine.memory == before)
         #expect(engine.rememberedWindow == nil)
+    }
+
+    @Test func 位置の下の窓に当て_前面には出さない() {
+        let engine = makeEngine()
+        let point = CGPoint(x: -300, y: 40)            // 主画面の左の副画面でも、点はそのまま渡す
+        #expect(engine.perform(.maximize, atPoint: point) == nil)
+        #expect(windows.windowAtPointCalls == [point])
+        #expect(windows.setFrameCalls == [visibleAX])
+        #expect(windows.raiseCalls.isEmpty && windows.activateCalls.isEmpty)
+    }
+
+    @Test func 位置で当てる相手はフォーカスの窓ではなく下の窓() {
+        let engine = makeEngine()
+        let pointWindow = WindowHandle(element: AXUIElementCreateApplication(2))
+        windows.pointWindow = pointWindow
+        #expect(pointWindow != windows.window)
+        #expect(engine.perform(.maximize, atPoint: .zero) == nil)
+        #expect(engine.memory?.window == pointWindow)
+    }
+
+    @Test func 下に窓がなければ対象なしで知らせる() {
+        var failures: [SnapFailure] = []
+        let engine = makeEngine { failures.append($0) }
+        windows.windowAtPointError = .noWindowAtPoint
+        #expect(engine.perform(.maximize, atPoint: .zero) == .noTargetWindow)
+        #expect(failures == [.noTargetWindow])
+        #expect(windows.setFrameCalls.isEmpty)
+    }
+
+    @Test func 自分の窓は動かさない() {
+        let engine = SnapEngine(windowService: windows, screens: screens, permission: permission,
+                                onFailure: { _ in }, ownProcessIdentifier: 1)
+        #expect(engine.perform(.maximize, atPoint: .zero) == .ownWindow)
+        // 自分自身には AX で問い合わせない。
+        #expect(windows.windowAtPointCalls.isEmpty)
+        #expect(windows.setFrameCalls.isEmpty)
+    }
+
+    @Test func 自分の窓の文言はカーソルの下にあることを知らせる() {
+        #expect(SnapFailure.ownWindow.hudMessage == "カーソルの下が tatami のウインドウなので、動かすウィンドウがありません\n動かしたいウィンドウの上で、もう一度ジェスチャーをしてください")
+    }
+
+    @Test func 位置で当てた巡回コマンドも半分_1_3_2_3と進む() {
+        let engine = makeEngine()
+        (0..<3).forEach { _ in engine.perform(.cycleRight, atPoint: .zero) }
+        #expect(windows.setFrameCalls.map(\.width) == [960, 640, 1280])
+    }
+
+    @Test func 権限がなければ位置でも動かさない() {
+        permission.isTrusted = false
+        var failures: [SnapFailure] = []
+        let engine = makeEngine { failures.append($0) }
+        #expect(engine.perform(.maximize, atPoint: .zero) == .notTrusted)
+        #expect(failures == [.notTrusted])
+        #expect(permission.requestAccessCount == 1)
+        #expect(windows.windowAtPointCalls.isEmpty)
+        #expect(windows.setFrameCalls.isEmpty)
     }
 }

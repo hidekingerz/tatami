@@ -23,7 +23,7 @@ enum ShortcutBlock: Equatable {
     var hudMessage: String {
         switch self {
         case .busy:
-            "セットを適用しているので、実行できません\n適用が終わってから、もう一度押してください"
+            "セットを適用しているので、実行できません\n適用が終わってから、もう一度実行してください"
         case .ownWindowIsFront:
             "tatami のウインドウが前面にあるので、動かすウィンドウがありません\n設定ウインドウやピッカーを閉じてから、もう一度押してください"
         }
