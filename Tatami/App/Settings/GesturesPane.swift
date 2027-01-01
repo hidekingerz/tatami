@@ -33,6 +33,13 @@ struct GesturesPane: View {
                     set: { settings.trigger = $0 }
                 ))
                 .disabled(!settings.isEnabled)
+                if settings.trigger == .rightButton {
+                    GestureHoldDelayPicker(selection: Binding(
+                        get: { settings.holdDelay },
+                        set: { settings.holdDelay = $0 }
+                    ))
+                    .disabled(!settings.isEnabled)
+                }
             }
             Section("動き") {
                 bindingRows

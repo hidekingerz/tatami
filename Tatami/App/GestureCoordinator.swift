@@ -11,7 +11,9 @@ protocol GestureMonitoring: AnyObject {
     var onEnded: (@MainActor () -> Void)? { get set }
     var onStopped: (@MainActor () -> Void)? { get set }
     var isRunning: Bool { get }
-    func start(trigger: GestureTrigger, excludedBundleIDs: Set<String>) throws(GestureMonitor.StartError)
+    func start(
+        trigger: GestureTrigger, excludedBundleIDs: Set<String>, holdDelay: Duration
+    ) throws(GestureMonitor.StartError)
     func stop()
     func pause(_ reason: GesturePauseReason)
     func resume(_ reason: GesturePauseReason)
@@ -42,6 +44,7 @@ final class GestureCoordinator {
     private struct Configuration: Equatable {
         let trigger: GestureTrigger
         let excludedBundleIDs: Set<String>
+        let holdDelay: Duration
     }
 
     @ObservationIgnored private let monitor: any GestureMonitoring
@@ -92,11 +95,13 @@ final class GestureCoordinator {
             tapUnavailable = false
             return
         }
-        let wanted = Configuration(trigger: settings.trigger, excludedBundleIDs: Set(settings.excludedApps))
+        let wanted = Configuration(
+            trigger: settings.trigger, excludedBundleIDs: Set(settings.excludedApps), holdDelay: settings.holdDelay)
         guard !monitor.isRunning || started != wanted else { return }
         started = wanted
         do {
-            try monitor.start(trigger: wanted.trigger, excludedBundleIDs: wanted.excludedBundleIDs)
+            try monitor.start(
+                trigger: wanted.trigger, excludedBundleIDs: wanted.excludedBundleIDs, holdDelay: wanted.holdDelay)
             tapUnavailable = false
         } catch {
             tapUnavailable = true

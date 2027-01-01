@@ -98,6 +98,14 @@ final class GestureCoordinatorTests {
         #expect(monitor.startCalls.last?.1 == ["org.blender"])
     }
 
+    @Test func 長押しの時間を監視へ渡し_変わったら始め直す() {
+        startRunning()
+        settings.holdDelay = .milliseconds(600)
+        coordinator.refresh()
+        coordinator.refresh()
+        #expect(monitor.holdDelays == [.milliseconds(300), .milliseconds(600)])
+    }
+
     /// 始め直すと、途中の動きが捨てられる。
     @Test func 何も変わっていなければ始め直さない() {
         startRunning()

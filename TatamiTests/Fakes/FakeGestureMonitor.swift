@@ -16,11 +16,16 @@ final class FakeGestureMonitor: GestureMonitoring {
     private(set) var stopCount = 0
     private(set) var pauseCalls: [GesturePauseReason] = []
     private(set) var resumeCalls: [GesturePauseReason] = []
+    /// `startCalls` と同じ順の、長押しの時間。
+    private(set) var holdDelays: [Duration] = []
     /// 入れておくと、start が投げる。
     var startError: GestureMonitor.StartError?
 
-    func start(trigger: GestureTrigger, excludedBundleIDs: Set<String>) throws(GestureMonitor.StartError) {
+    func start(
+        trigger: GestureTrigger, excludedBundleIDs: Set<String>, holdDelay: Duration
+    ) throws(GestureMonitor.StartError) {
         startCalls.append((trigger, excludedBundleIDs))
+        holdDelays.append(holdDelay)
         isRunning = false
         if let startError { throw startError }
         isRunning = true

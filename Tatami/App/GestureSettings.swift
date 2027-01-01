@@ -2,13 +2,14 @@ import Foundation
 import Funpon
 import Observation
 
-/// マウスの動きの設定（使うか、開始のしかた、除外するアプリ）。UserDefaults に置く。
+/// マウスの動きの設定（使うか、開始のしかた、長押しまでの時間、除外するアプリ）。UserDefaults に置く。
 @MainActor
 @Observable
 final class GestureSettings {
     static let enabledKey = "gestures.enabled"
     static let triggerKey = "gestures.trigger"
     static let excludedAppsKey = "gestures.excludedApps"
+    static let holdDelayKey = "gestures.holdDelay"
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -31,6 +32,15 @@ final class GestureSettings {
         }
     }
 
+    /// 右ボタンを動かさずに押し続けて、右クリックメニューが出るまでの時間。秒数で保存する。
+    var holdDelay: Duration {
+        didSet {
+            guard holdDelay != oldValue else { return }
+            defaults.set(holdDelay / .seconds(1), forKey: Self.holdDelayKey)
+            onChange?()
+        }
+    }
+
     /// マウスの動きを使わないアプリの bundle identifier。足した順。
     private(set) var excludedApps: [String] {
         didSet {
@@ -45,6 +55,8 @@ final class GestureSettings {
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         trigger = defaults.string(forKey: Self.triggerKey).flatMap(GestureTrigger.init(rawValue:)) ?? .rightButton
         excludedApps = defaults.stringArray(forKey: Self.excludedAppsKey) ?? []
+        holdDelay = (defaults.object(forKey: Self.holdDelayKey) as? Double)
+            .map { GestureHoldDelay.clamped($0) } ?? GestureHoldDelay.default
     }
 
     func exclude(_ bundleIdentifier: String) {
