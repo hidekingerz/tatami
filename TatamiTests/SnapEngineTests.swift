@@ -247,6 +247,8 @@ struct SnapEngineTests {
         let engine = SnapEngine(windowService: windows, screens: screens, permission: permission,
                                 onFailure: { _ in }, ownProcessIdentifier: 1)
         #expect(engine.perform(.maximize, atPoint: .zero) == .ownWindow)
+        // 自分自身には AX で問い合わせない。
+        #expect(windows.windowAtPointCalls.isEmpty)
         #expect(windows.setFrameCalls.isEmpty)
     }
 

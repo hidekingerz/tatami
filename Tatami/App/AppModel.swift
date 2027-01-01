@@ -131,7 +131,8 @@ final class AppModel {
         trust.watchUntilGranted()
 
         gestureSettings.onChange = { [weak self] in self?.gestures.refresh() }
-        trust.onEachChange { [weak self] in self?.gestures.refresh() }
+        // 許可の値が変わらない読み直しでも呼ぶ。始められなかった監視を、ここで試し直す。
+        trust.onRead = { [weak self] in self?.gestures.refresh() }
         gestures.refresh()
 
         // 初めての起動では、設定ウインドウを 1 回開く。ピッカーを開くキーは一般タブで割り当てる。

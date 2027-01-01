@@ -84,13 +84,13 @@ final class SnapEngine {
             return fail(.notTrusted)
         }
 
+        // 自分の窓には、AX で問い合わせる前にやめる。
+        if windowService.ownerProcessIdentifier(at: point) == ownProcessIdentifier {
+            return fail(.ownWindow)
+        }
+
         do {
-            let window = try windowService.window(at: point)
-            // 持ち主が読めない窓は、自分の窓ではないとみなして続ける。
-            if (try? windowService.processIdentifier(of: window)) == ownProcessIdentifier {
-                return fail(.ownWindow)
-            }
-            return apply(command, to: window)
+            return apply(command, to: try windowService.window(at: point))
         } catch {
             return fail(failure(for: error))
         }

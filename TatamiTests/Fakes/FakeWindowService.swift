@@ -14,8 +14,8 @@ final class FakeWindowService: WindowService {
     var windowAtPointError: WindowServiceError?
     /// window(at:) が返す窓。nil なら window。
     var pointWindow: WindowHandle?
-    /// processIdentifier(of:) が返す値。
-    var processIdentifier: pid_t = 1
+    /// ownerProcessIdentifier(at:) が返す値。
+    var ownerProcessIdentifier: pid_t? = 1
     /// frame(of:) で投げるエラー。nil なら成功。
     var frameError: WindowServiceError?
     /// setFrame 直後の 1 回の frame(of:) だけで投げるエラー。読み直し失敗を再現する。
@@ -49,8 +49,8 @@ final class FakeWindowService: WindowService {
         return pointWindow ?? window
     }
 
-    func processIdentifier(of window: WindowHandle) throws -> pid_t {
-        processIdentifier
+    func ownerProcessIdentifier(at point: CGPoint) -> pid_t? {
+        ownerProcessIdentifier
     }
 
     func frame(of window: WindowHandle) throws -> CGRect {

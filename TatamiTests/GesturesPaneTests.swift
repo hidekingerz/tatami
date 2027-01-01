@@ -50,6 +50,11 @@ struct GesturesPaneTests {
         #expect(GesturesPane.appName(for: "com.apple.calculator", url: { _ in url }) == ChosenApp.displayName(at: url))
     }
 
+    @Test func 消すボタンはアプリの名前で読み分ける() {
+        #expect(GesturesPane.removeAppLabel(appName: "Safari") == "Safari を一覧から外す")
+        #expect(GesturesPane.removeAppLabel(appName: "メモ") == "メモを一覧から外す")
+    }
+
     // MARK: - 記録中の監視の停止
 
     @Test func 最初の行で止め最後の行で再開する() {

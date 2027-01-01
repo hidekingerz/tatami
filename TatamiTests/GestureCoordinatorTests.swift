@@ -126,6 +126,24 @@ final class GestureCoordinatorTests {
         #expect(monitor.isRunning)
     }
 
+    /// 許可の値は変わらなくても、読み直しのたびに始め直しを試す。
+    @Test func 権限を読み直すたびに止まっている監視を試し直す() {
+        let permission = FakePermission()
+        let status = TrustStatus(permission: permission)
+        status.onRead = { [unowned self] in coordinator.refresh() }
+        monitor.startError = .tapUnavailable
+        startRunning()
+        #expect(coordinator.tapUnavailable)
+
+        monitor.startError = nil
+        status.refresh()
+        #expect(monitor.isRunning)
+        #expect(!coordinator.tapUnavailable)
+
+        status.refresh()
+        #expect(monitor.startCalls.count == 2, "動いていれば何もしない")
+    }
+
     @Test func 動かす条件を満たさなくなったらtapの知らせを下ろす() {
         monitor.startError = .tapUnavailable
         startRunning()

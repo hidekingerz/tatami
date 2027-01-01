@@ -19,6 +19,8 @@ final class TrustStatus {
     @ObservationIgnored private let pollInterval: Duration
     @ObservationIgnored private let settleDelay: Duration
     @ObservationIgnored private var poller: TrustPoller?
+    /// `refresh` で読み直すたびに呼ぶ。値が変わらなくても呼ぶ。
+    @ObservationIgnored var onRead: (@MainActor () -> Void)?
 
     /// - Parameter settleDelay: 分散通知のあと、読み直すまでの待ち時間。`PermissionGate` が読むのを控える
     ///   あいだ（`TrustSettling.window`）より少し長くする。
@@ -66,20 +68,7 @@ final class TrustStatus {
         if !trusted, poller == nil {
             watchUntilGranted()
         }
-    }
-
-    /// `isTrusted` が変わるたびに、変わったあとで action を呼ぶ。この TrustStatus があるあいだ続く。
-    func onEachChange(_ action: @escaping @MainActor () -> Void) {
-        withObservationTracking {
-            _ = isTrusted
-        } onChange: { [weak self] in
-            // ここは値が変わる直前に 1 回だけ呼ばれる。変わったあとで知らせ、見張り直す。
-            Task { @MainActor in
-                guard let self else { return }
-                action()
-                self.onEachChange(action)
-            }
-        }
+        onRead?()
     }
 
     /// 許可されるまで一定間隔で権限を読み直す。許可を検知したら状態を更新して止まる。

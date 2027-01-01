@@ -1,8 +1,8 @@
 # tatami
 
-Snap macOS windows into place with keyboard shortcuts.
+Snap macOS windows into place with keyboard shortcuts and mouse gestures.
 
-キーボードショートカットで最前面ウィンドウを決まった区画へ移動・リサイズするメニューバー常駐アプリです。
+キーボードショートカットやマウスジェスチャーでウィンドウを決まった区画へ移動・リサイズするメニューバー常駐アプリです。
 
 ## 動作環境
 

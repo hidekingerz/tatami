@@ -22,8 +22,8 @@ protocol WindowService {
     func focusedWindow() throws -> WindowHandle
     /// AX 座標（左上原点。CGEvent の location と同じ）の点の下にある窓。なければ noWindowAtPoint。
     func window(at point: CGPoint) throws -> WindowHandle
-    /// 窓の持ち主のプロセス。
-    func processIdentifier(of window: WindowHandle) throws -> pid_t
+    /// 点の下にある窓の持ち主のプロセス。なければ nil。AX で問い合わせないので、自分の窓かの確認に使える。
+    func ownerProcessIdentifier(at point: CGPoint) -> pid_t?
     /// 現在の枠。
     func frame(of window: WindowHandle) throws -> CGRect
     /// 枠を設定する。実装は size → position → size の順で適用する。

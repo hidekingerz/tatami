@@ -166,11 +166,12 @@ struct GesturesPane: View {
     private var excludedApps: some View {
         ForEach(settings.excludedApps, id: \.self) { bundleIdentifier in
             HStack {
-                Text(Self.appName(for: bundleIdentifier) {
+                let name = Self.appName(for: bundleIdentifier) {
                     NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
-                })
+                }
+                Text(name)
                 Spacer()
-                removeButton("このアプリを一覧から外す") {
+                removeButton(Self.removeAppLabel(appName: name)) {
                     settings.include(bundleIdentifier)
                 }
             }
@@ -243,6 +244,12 @@ extension GesturesPane {
     }
 
     /// 一覧に出すアプリの名前。アプリを引けなければ bundle identifier。
+    /// 使わないアプリを消すボタンの名前。英字の名前と日本語のあいだには半角の空白を入れる（funpon の決まり）。
+    static func removeAppLabel(appName: String) -> String {
+        let separator = appName.last?.isASCII == true ? " " : ""
+        return "\(appName)\(separator)を一覧から外す"
+    }
+
     static func appName(for bundleIdentifier: String, url: (String) -> URL?) -> String {
         url(bundleIdentifier).map { ChosenApp.displayName(at: $0) } ?? bundleIdentifier
     }

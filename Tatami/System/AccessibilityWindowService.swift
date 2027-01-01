@@ -8,7 +8,7 @@ struct AccessibilityWindowService: WindowService {
     private static let messagingTimeout: Float = 1
     /// 点の下の窓として数えるレイヤー。通常の窓と、浮いたパネル（持ち主は問わない。カーソルの下に見えているものが相手）。
     /// Dock、メニューバー、HUD（ステータスバーの高さ。マウスを素通しする）などは数えない。
-    private static let pickableLayers: Set<Int> = [
+    nonisolated static let pickableLayers: Set<Int> = [
         Int(CGWindowLevelForKey(.normalWindow)), Int(CGWindowLevelForKey(.floatingWindow)),
     ]
 
@@ -37,9 +37,7 @@ struct AccessibilityWindowService: WindowService {
     /// 先に窓の一覧から持ち主を決めて、そのアプリにだけ要素を聞く。システム全体の要素は使わない
     /// （そこに付けたタイムアウトは、プロセス全体の AX の既定値になってしまう）。
     func window(at point: CGPoint) throws -> WindowHandle {
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        guard let windows = windows as? [[String: Any]], let pid = Self.ownerPID(in: windows, at: point, layers: Self.pickableLayers)
-        else {
+        guard let pid = ownerProcessIdentifier(at: point) else {
             throw WindowServiceError.noWindowAtPoint
         }
         let appElement = AXUIElementCreateApplication(pid)
@@ -67,24 +65,29 @@ struct AccessibilityWindowService: WindowService {
         return WindowHandle(element: windowElement)
     }
 
-    /// CGWindowList の一覧（手前から順）で、point を含み、レイヤーが layers にある最初の窓の持ち主。
+    func ownerProcessIdentifier(at point: CGPoint) -> pid_t? {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        guard let windows = windows as? [[String: Any]] else { return nil }
+        return Self.ownerPID(in: windows, at: point, layers: Self.pickableLayers)
+    }
+
+    /// CGWindowList の一覧（手前から順）で、point を含み、レイヤーが layers にあり、見えていて
+    /// 持ち主を読める最初の窓の持ち主。完全に透明な窓は数えない（AccessibilityWindowEnumerator と同じ）。
     /// 枠は point と同じ左上原点の全体座標。
     nonisolated static func ownerPID(
         in windows: [[String: Any]], at point: CGPoint, layers: Set<Int>
     ) -> pid_t? {
         for window in windows {
             guard let layer = window[kCGWindowLayer as String] as? Int, layers.contains(layer),
+                  let alpha = (window[kCGWindowAlpha as String] as? NSNumber)?.doubleValue, alpha > 0,
                   let dictionary = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: dictionary),
-                  bounds.contains(point)
+                  bounds.contains(point),
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t
             else { continue }
-            return window[kCGWindowOwnerPID as String] as? pid_t
+            return pid
         }
         return nil
-    }
-
-    func processIdentifier(of window: WindowHandle) throws -> pid_t {
-        try pid(of: window)
     }
 
     func frame(of window: WindowHandle) throws -> CGRect {
