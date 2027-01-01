@@ -7,6 +7,7 @@ import Observation
 enum SettingsPane: CaseIterable {
     case general
     case shortcuts
+    case gestures
     case layoutSets
     case permissions
 
@@ -14,6 +15,7 @@ enum SettingsPane: CaseIterable {
         switch self {
         case .general: "一般"
         case .shortcuts: "ショートカット"
+        case .gestures: "ジェスチャー"
         case .layoutSets: "セット"
         case .permissions: "権限"
         }
@@ -25,6 +27,7 @@ enum SettingsPane: CaseIterable {
         switch self {
         case .general: NSImage(systemSymbolName: "gearshape", accessibilityDescription: label)
         case .shortcuts: NSImage(systemSymbolName: "keyboard", accessibilityDescription: label)
+        case .gestures: NSImage(systemSymbolName: "hand.draw", accessibilityDescription: label)
         case .layoutSets: RegionGlyph.layoutSetsTabImage
         case .permissions: NSImage(systemSymbolName: "lock.shield", accessibilityDescription: label)
         }

@@ -32,6 +32,8 @@ final class SettingsWindowController {
                 )
                 .frame(width: 520, height: 560)
             )
+        case .gestures:
+            AnyView(GesturesPane(model: model).frame(width: 520, height: 560))
         case .layoutSets:
             AnyView(LayoutSetsTab(model: model).frame(width: 760, height: 600))
         case .permissions:

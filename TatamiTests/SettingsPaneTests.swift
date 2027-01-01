@@ -4,8 +4,8 @@ import Testing
 
 @MainActor
 struct SettingsPaneTests {
-    @Test func タブは一般ショートカットセット権限の順() {
-        #expect(SettingsPane.allCases.map(\.label) == ["一般", "ショートカット", "セット", "権限"])
+    @Test func タブは一般ショートカットジェスチャーセット権限の順() {
+        #expect(SettingsPane.allCases.map(\.label) == ["一般", "ショートカット", "ジェスチャー", "セット", "権限"])
     }
 
     @Test func 区画の編集はショートカットタブ() {
@@ -38,7 +38,8 @@ struct SettingsPaneTests {
     @Test func ルートの行き先のタブ番号() {
         #expect(SettingsPane.tabIndex(for: .pane(.general)) == 0)
         #expect(SettingsPane.tabIndex(for: .shortcuts(category: .halves)) == 1)
-        #expect(SettingsPane.tabIndex(for: .layoutSet(id: nil)) == 2)
-        #expect(SettingsPane.tabIndex(for: .pane(.permissions)) == 3)
+        #expect(SettingsPane.tabIndex(for: .pane(.gestures)) == 2)
+        #expect(SettingsPane.tabIndex(for: .layoutSet(id: nil)) == 3)
+        #expect(SettingsPane.tabIndex(for: .pane(.permissions)) == 4)
     }
 }
