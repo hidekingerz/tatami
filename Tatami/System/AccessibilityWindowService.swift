@@ -6,6 +6,11 @@ import ApplicationServices
 struct AccessibilityWindowService: WindowService {
     /// AX 呼び出し 1 回あたりの待ち時間の上限（秒）。既定は約 6 秒。
     private static let messagingTimeout: Float = 1
+    /// 点の下の窓として数えるレイヤー。通常の窓と、浮いたパネル（持ち主は問わない。カーソルの下に見えているものが相手）。
+    /// Dock、メニューバー、HUD（ステータスバーの高さ。マウスを素通しする）などは数えない。
+    private static let pickableLayers: Set<Int> = [
+        Int(CGWindowLevelForKey(.normalWindow)), Int(CGWindowLevelForKey(.floatingWindow)),
+    ]
 
     func focusedWindow() throws -> WindowHandle {
         guard let app = NSWorkspace.shared.frontmostApplication else {
@@ -33,7 +38,8 @@ struct AccessibilityWindowService: WindowService {
     /// （そこに付けたタイムアウトは、プロセス全体の AX の既定値になってしまう）。
     func window(at point: CGPoint) throws -> WindowHandle {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        guard let windows = windows as? [[String: Any]], let pid = Self.ownerPID(in: windows, at: point) else {
+        guard let windows = windows as? [[String: Any]], let pid = Self.ownerPID(in: windows, at: point, layers: Self.pickableLayers)
+        else {
             throw WindowServiceError.noWindowAtPoint
         }
         let appElement = AXUIElementCreateApplication(pid)
@@ -61,11 +67,13 @@ struct AccessibilityWindowService: WindowService {
         return WindowHandle(element: windowElement)
     }
 
-    /// CGWindowList の一覧（手前から順）で、point を含む最初の通常の窓（レイヤー 0）の持ち主。
+    /// CGWindowList の一覧（手前から順）で、point を含み、レイヤーが layers にある最初の窓の持ち主。
     /// 枠は point と同じ左上原点の全体座標。
-    nonisolated static func ownerPID(in windows: [[String: Any]], at point: CGPoint) -> pid_t? {
+    nonisolated static func ownerPID(
+        in windows: [[String: Any]], at point: CGPoint, layers: Set<Int>
+    ) -> pid_t? {
         for window in windows {
-            guard window[kCGWindowLayer as String] as? Int == 0,
+            guard let layer = window[kCGWindowLayer as String] as? Int, layers.contains(layer),
                   let dictionary = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: dictionary),
                   bounds.contains(point)

@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Testing
 @testable import Tatami
@@ -222,6 +223,15 @@ struct SnapEngineTests {
         #expect(windows.windowAtPointCalls == [point])
         #expect(windows.setFrameCalls == [visibleAX])
         #expect(windows.raiseCalls.isEmpty && windows.activateCalls.isEmpty)
+    }
+
+    @Test func 位置で当てる相手はフォーカスの窓ではなく下の窓() {
+        let engine = makeEngine()
+        let pointWindow = WindowHandle(element: AXUIElementCreateApplication(2))
+        windows.pointWindow = pointWindow
+        #expect(pointWindow != windows.window)
+        #expect(engine.perform(.maximize, atPoint: .zero) == nil)
+        #expect(engine.memory?.window == pointWindow)
     }
 
     @Test func 下に窓がなければ対象なしで知らせる() {
