@@ -68,6 +68,20 @@ final class TrustStatus {
         }
     }
 
+    /// `isTrusted` が変わるたびに、変わったあとで action を呼ぶ。この TrustStatus があるあいだ続く。
+    func onEachChange(_ action: @escaping @MainActor () -> Void) {
+        withObservationTracking {
+            _ = isTrusted
+        } onChange: { [weak self] in
+            // ここは値が変わる直前に 1 回だけ呼ばれる。変わったあとで知らせ、見張り直す。
+            Task { @MainActor in
+                guard let self else { return }
+                action()
+                self.onEachChange(action)
+            }
+        }
+    }
+
     /// 許可されるまで一定間隔で権限を読み直す。許可を検知したら状態を更新して止まる。
     func watchUntilGranted() {
         let poller = TrustPoller(permission: permission, interval: pollInterval) { [weak self] in

@@ -56,4 +56,19 @@ struct TrustStatusTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(status.isTrusted)
     }
+
+    /// 1 回で見張りが切れず、変わるたびに、変わったあとの値で呼ぶ。
+    @Test func 変わるたびに知らせる() async throws {
+        let permission = FakePermission()
+        let status = TrustStatus(permission: permission, pollInterval: .seconds(60))
+        var seen: [Bool] = []
+        status.onEachChange { [unowned status] in seen.append(status.isTrusted) }
+
+        for trusted in [false, true, false] {
+            permission.isTrusted = trusted
+            status.refresh()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(seen == [false, true, false])
+    }
 }

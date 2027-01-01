@@ -1,6 +1,7 @@
 // Tatami/App/AppModel.swift
 import AppKit
 import Funpon
+import FunponGesture
 import Observation
 import SwiftUI
 
@@ -36,6 +37,24 @@ final class AppModel {
     @ObservationIgnored let navigation = SettingsNavigation()
     /// 設定ウィンドウ。初めて開くときに作る。
     @ObservationIgnored private var settingsWindow: SettingsWindowController?
+    @ObservationIgnored let gestureStore = GestureStore()
+    @ObservationIgnored let gestureSettings = GestureSettings()
+    /// ここで作るだけで、始めるのは `gestures`。動いているあいだ、右ボタンを預かる。
+    @ObservationIgnored private let gestureMonitor = GestureMonitor()
+    /// マウスの動き。アクションが self を呼ぶので、init のあと、初めて使うときに作る。
+    @ObservationIgnored private(set) lazy var gestures = GestureCoordinator(
+        monitor: gestureMonitor,
+        store: gestureStore,
+        settings: gestureSettings,
+        layoutSets: layoutSets,
+        hud: hud,
+        isTrusted: { [trust] in trust.isTrusted },
+        actions: GestureCoordinator.Actions(
+            snap: { [weak self] command, point in self?.perform(command, atPoint: point) },
+            applySet: { [weak self] set in self?.apply(set) },
+            openPicker: { [weak self] in self?.openPicker() }
+        )
+    )
 
     init() {
         // 全プロパティの初期化前は self を捕捉できないので、クロージャにはローカル定数だけを渡す。
@@ -111,6 +130,10 @@ final class AppModel {
         )
         trust.watchUntilGranted()
 
+        gestureSettings.onChange = { [weak self] in self?.gestures.refresh() }
+        trust.onEachChange { [weak self] in self?.gestures.refresh() }
+        gestures.refresh()
+
         // 初めての起動では、設定ウインドウを 1 回開く。ピッカーを開くキーは一般タブで割り当てる。
         if FirstLaunch.consume(defaults: .standard) {
             openSettings(.pane(.general))
@@ -124,7 +147,14 @@ final class AppModel {
         let runner = self.runner
         let hud = self.hud
         let permission = self.permission
+        let gestures = self.gestures
         Task {
+            // 合成したマウス操作を動きとして読まないよう、適用中は監視を止める。
+            // 止める理由は数を数えないので、ほかのセットを適用しているあいだに来て断られる回は触らない。
+            // 触ると、断られた時点で、まだ続いている適用の分まで解いてしまう。
+            let pausesGestures = !runner.isRunning
+            if pausesGestures { gestures.pause(GestureCoordinator.applyingSet) }
+            defer { if pausesGestures { gestures.resume(GestureCoordinator.applyingSet) } }
             // 適用中だけ esc を拾い、残りの行を止める。tatami が前面でないときはグローバル、前面なら自前の監視が受ける。
             let escape = EscapeMonitor { runner.cancel() }
             defer { escape.stop() }
@@ -184,6 +214,16 @@ final class AppModel {
         }
         _ = engine.applyToRememberedWindow(action)
         closePicker()
+    }
+
+    /// マウスの動きで選んだコマンドを、動きを始めた点の下の窓へ当てる。
+    /// 失敗したときの HUD は engine の `onFailure` が出す。
+    private func perform(_ command: SnapCommand, atPoint point: CGPoint) {
+        guard !runner.isRunning else {
+            hud.show(ShortcutBlock.busy.hudMessage, style: .failure)
+            return
+        }
+        engine.perform(command, atPoint: point)
     }
 
     /// 「⌘Z で戻せます」を出したままピッカーを閉じると、利用者が押した ⌘Z が元のアプリに届く。
