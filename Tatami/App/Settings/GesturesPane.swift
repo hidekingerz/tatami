@@ -243,13 +243,13 @@ extension GesturesPane {
         return nil
     }
 
-    /// 一覧に出すアプリの名前。アプリを引けなければ bundle identifier。
     /// 使わないアプリを消すボタンの名前。英字の名前と日本語のあいだには半角の空白を入れる（funpon の決まり）。
     static func removeAppLabel(appName: String) -> String {
         let separator = appName.last?.isASCII == true ? " " : ""
         return "\(appName)\(separator)を一覧から外す"
     }
 
+    /// 一覧に出すアプリの名前。アプリを引けなければ bundle identifier。
     static func appName(for bundleIdentifier: String, url: (String) -> URL?) -> String {
         url(bundleIdentifier).map { ChosenApp.displayName(at: $0) } ?? bundleIdentifier
     }
