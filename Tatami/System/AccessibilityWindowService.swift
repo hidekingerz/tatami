@@ -29,6 +29,34 @@ struct AccessibilityWindowService: WindowService {
         return WindowHandle(element: windowElement)
     }
 
+    func window(at point: CGPoint) throws -> WindowHandle {
+        let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, Self.messagingTimeout)
+        var found: AXUIElement?
+        let result = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &found)
+        guard result == .success, let element = found else {
+            throw WindowServiceError.noWindowAtPoint
+        }
+        // 点の下にあるのはたいてい窓の中の部品なので、その部品が属する窓を引く。
+        let windowElement: AXUIElement
+        if copyValue(kAXRoleAttribute, of: element) as? String == kAXWindowRole {
+            windowElement = element
+        } else {
+            guard let value = copyValue(kAXWindowAttribute, of: element),
+                  CFGetTypeID(value) == AXUIElementGetTypeID()
+            else {
+                throw WindowServiceError.noWindowAtPoint
+            }
+            windowElement = value as! AXUIElement
+        }
+        AXUIElementSetMessagingTimeout(windowElement, Self.messagingTimeout)
+        return WindowHandle(element: windowElement)
+    }
+
+    func processIdentifier(of window: WindowHandle) throws -> pid_t {
+        try pid(of: window)
+    }
+
     func frame(of window: WindowHandle) throws -> CGRect {
         var origin = CGPoint.zero
         var size = CGSize.zero
@@ -83,6 +111,12 @@ struct AccessibilityWindowService: WindowService {
             throw WindowServiceError.axError(result)
         }
         return pid
+    }
+
+    private func copyValue(_ attribute: String, of element: AXUIElement) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value
     }
 
     private func setAttribute(_ attribute: String, to value: CFTypeRef, of window: WindowHandle) throws {

@@ -7,17 +7,23 @@ enum WindowServiceError: Error, Sendable, Equatable {
     case noFrontmostApplication
     /// 最前面アプリにフォーカスウィンドウがない（デスクトップなど）。
     case noFocusedWindow
+    /// 指した点の下にウィンドウがない。
+    case noWindowAtPoint
     /// AX API がエラーを返した。
     case axError(AXError)
     /// AXValue の中身を取り出せなかった。
     case invalidValue
 }
 
-/// 最前面ウィンドウの取得と枠の読み書き。座標はすべて AX 座標（左上原点）。
+/// ウィンドウの取得と枠の読み書き。座標はすべて AX 座標（左上原点）。
 @MainActor
 protocol WindowService {
     /// 最前面アプリのフォーカスウィンドウ。
     func focusedWindow() throws -> WindowHandle
+    /// AX 座標（左上原点。CGEvent の location と同じ）の点の下にある窓。なければ noWindowAtPoint。
+    func window(at point: CGPoint) throws -> WindowHandle
+    /// 窓の持ち主のプロセス。
+    func processIdentifier(of window: WindowHandle) throws -> pid_t
     /// 現在の枠。
     func frame(of window: WindowHandle) throws -> CGRect
     /// 枠を設定する。実装は size → position → size の順で適用する。
