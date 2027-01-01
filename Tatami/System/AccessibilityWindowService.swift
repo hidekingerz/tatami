@@ -29,14 +29,22 @@ struct AccessibilityWindowService: WindowService {
         return WindowHandle(element: windowElement)
     }
 
+    /// 先に窓の一覧から持ち主を決めて、そのアプリにだけ要素を聞く。システム全体の要素は使わない
+    /// （そこに付けたタイムアウトは、プロセス全体の AX の既定値になってしまう）。
     func window(at point: CGPoint) throws -> WindowHandle {
-        let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, Self.messagingTimeout)
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        guard let windows = windows as? [[String: Any]], let pid = Self.ownerPID(in: windows, at: point) else {
+            throw WindowServiceError.noWindowAtPoint
+        }
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, Self.messagingTimeout)
         var found: AXUIElement?
-        let result = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &found)
+        let result = AXUIElementCopyElementAtPosition(appElement, Float(point.x), Float(point.y), &found)
         guard result == .success, let element = found else {
             throw WindowServiceError.noWindowAtPoint
         }
+        // 要素のタイムアウトは引き継がれないので、属性を読む前にも付ける。
+        AXUIElementSetMessagingTimeout(element, Self.messagingTimeout)
         // 点の下にあるのはたいてい窓の中の部品なので、その部品が属する窓を引く。
         let windowElement: AXUIElement
         if copyValue(kAXRoleAttribute, of: element) as? String == kAXWindowRole {
@@ -51,6 +59,20 @@ struct AccessibilityWindowService: WindowService {
         }
         AXUIElementSetMessagingTimeout(windowElement, Self.messagingTimeout)
         return WindowHandle(element: windowElement)
+    }
+
+    /// CGWindowList の一覧（手前から順）で、point を含む最初の通常の窓（レイヤー 0）の持ち主。
+    /// 枠は point と同じ左上原点の全体座標。
+    nonisolated static func ownerPID(in windows: [[String: Any]], at point: CGPoint) -> pid_t? {
+        for window in windows {
+            guard window[kCGWindowLayer as String] as? Int == 0,
+                  let dictionary = window[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dictionary),
+                  bounds.contains(point)
+            else { continue }
+            return window[kCGWindowOwnerPID as String] as? pid_t
+        }
+        return nil
     }
 
     func processIdentifier(of window: WindowHandle) throws -> pid_t {
